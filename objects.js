@@ -312,7 +312,7 @@ void main(){Surf s=surf(wp,back>.5?-vn:vn,vd,vc);if(back>.5)s.N=-s.N;float gv=ab
  vec3 cool=bounceC*lightCol;float edge=mix(pow(1.-gv,2.2),smoothstep(.50,.42,gv+jit)*.42+smoothstep(.27,.21,gv+jit)*.40,paint);
  float sp=max(dot(s.N,normalize(L+s.V)),0.);float hi=mix(pow(max(dot(s.Ng,normalize(L+s.V)),0.),70.),smoothstep(.945,.958,sp+(s.h-.5)*.05)*s.one*smoothstep(.36,.44,s.r),paint);
  if(back>.5){vec3 c=mix(vec3(.92,1.,.96),brine*vec3(.78,.86,.62),wet);float a=mix(.13,.46,wet)+edge*.3;o=vec4(mix(c*bgC*1.25,cool,edge*.5)+hi*.25,a);return;}
- vec2 n=(mix(s.Ng,s.N,.55*paint)).xy;vec2 uv=gl_FragCoord.xy/res;float k=mix(.018,.060,wet);vec2 off=-n*k*vec2(res.y/res.x,1.)*(1.-gv*gv*.45)*(1.+edge);
+ vec2 n=(mix(s.Ng,s.N,.26*paint)).xy;vec2 uv=gl_FragCoord.xy/res;float k=mix(.018,.060,wet);vec2 off=-n*k*vec2(res.y/res.x,1.)*(1.-gv*gv*.45)*(1.+edge);
  vec3 c=texture(T3,uv+off).rgb;float thick=mix(.35,1.,gv);
  vec3 dry=c*vec3(.95,1.,.99)+vec3(.03),liq=mix(mix(c,c*brine*1.05,.70*thick),brine*vec3(.50,.52,.42),.24);c=mix(dry,liq,wet);
  c=mix(c,mix(c,vec3(1.,.98,.80),.6),smoothstep(.028,.012,abs(dl))*.75*mix(1.,step(.36,s.h),paint));

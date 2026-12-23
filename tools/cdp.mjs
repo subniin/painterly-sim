@@ -28,7 +28,7 @@ export async function open({ headed = false, w = 1920, h = 1080, file = path.joi
   const send = (method, params = {}) => new Promise((a, b) => { wait.set(++id, [a, b]); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   if (!headed) await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: url || pathToFileURL(file).href + hash }); await sleep(1500);
+  await send('Page.navigate', { url: url || pathToFileURL(file).href + hash }); for (let i = 0; i < 40; i++) { await sleep(500); const r = await send('Runtime.evaluate', { expression: "typeof bgTex!=='undefined'&&!!bgTex", returnByValue: true }); if (r.result.value) break; }
   const ev = async x => {
     const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
