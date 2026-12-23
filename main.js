@@ -61,17 +61,18 @@ const progSrc = {};
 function* prepare(name, size) {
   const o = OBJ[name]; for (const k in o.parts) yield* preparePart(o.parts[k], size); for (const n in o.progs || {}) if (!P[n]) { P[n] = program(...o.progs[n]); yield; }
 }
+function* ready(name) { yield* prepare(name, S.size); for (const k in OBJ[name].parts) { bakePart(OBJ[name].parts[k]); yield; } } // 굽기도 부품마다 나눈다
 const pause = ms => new Promise(r => setTimeout(r, ms));
 let job = 0;
 async function slowly(gen, budget, alive) { // 한 번에 budget(ms)만 일하고 화면에 양보한다
   for (;;) { const t = performance.now(); while (performance.now() - t < budget) if (gen.next().done) return true; await pause(budget > 6 ? 0 : 12); if (!alive()) return false; }
 }
 function show(name) { // 텍스처는 지금 물체 것만 들고 있는다
-  if (name !== S.obj && cur()) for (const k in cur().parts) freeTex(cur().parts[k]);
+  for (const n in OBJ) if (n !== name) for (const k in OBJ[n].parts) freeTex(OBJ[n].parts[k]);
   const o = OBJ[name]; for (const k in o.parts) bakePart(o.parts[k]); S.obj = name; S.q = o.start; S.w = [0, 0, 0]; S.idle = 9; S.light = o.light; S.bg = o.bg; S.zoom = 1; o.reset(); sync();
 }
 function pickNow(name) { ++job; for (const _ of prepare(name, S.size)); show(name); } // 검사용: 한 번에
-async function pick(name) { const j = ++job; mark(name); if (await slowly(prepare(name, S.size), 11, () => j === job)) { show(name); warm(j); } }
+async function pick(name) { const j = ++job; mark(name); if (await slowly(ready(name), 11, () => j === job)) { show(name); warm(j); } }
 async function resizeBrush() { const j = ++job, n = S.obj; if (await slowly(prepare(n, S.size), 11, () => j === job)) { for (const k in OBJ[n].parts) bakePart(OBJ[n].parts[k]); makeBg(); warm(j); } }
 async function warm(j) { // 놀 때 나머지 물체를 미리 준비한다
   await pause(1200); const names = Object.keys(OBJ), i = names.indexOf(S.obj); for (let k = 1; k < names.length; k++) { if (j !== job || !await slowly(prepare(names[(i + k) % names.length], S.size), 3, () => j === job)) return; }
