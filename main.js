@@ -3,57 +3,23 @@ const $ = i => document.getElementById(i);
 const S = { obj: 'lemon', paint: 1, size: 1, stroke: 1, line: 1, light: '#ffffff', bg: '#888888', zoom: 1, L: V.norm([-.62, .72, .62]), q: I4, w: [0, 0, 0], idle: 9, t: 0, hold: false };
 let W = 1, H = 1, FB = {}, P = {}, bgTex, quad;
 
-const sceneVS = `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 d;layout(location=3)in vec3 c;
-uniform mat4 VP,M;out vec3 wp,vn,vd,vc,op;void main(){vec4 w=M*vec4(p,1);wp=w.xyz;vn=n;vd=d;vc=c;op=p;gl_Position=VP*w;}`;
-// 그림 속 빛: 터치마다 하나뿐인 법선으로 밝기를 정하고 몇 단계로 끊는다. 단계마다 색상이 다르다.
-const PAINT = NOISE + `
-uniform mat4 M;uniform vec3 eye,L,lightCol,shadowT,deepT,bounceC,bgC;uniform float paint,stroke,spec;uniform samplerCube T0,T1,T2;
-struct Surf{vec3 a,N,Ng,V;float h,g,r,one;};
-Surf surf(vec3 wp,vec3 vn,vec3 vd,vec3 vc){
- Surf s;mat3 R=mat3(M);float sc=length(R[0]);R/=sc;s.V=normalize(eye-wp);s.Ng=normalize(R*vn);
- vec4 t0=texture(T0,vd),t1=texture(T1,vd),t2=texture(T2,vd);
- vec3 ns=t1.xyz*2.-1.;s.one=smoothstep(.90,.985,length(ns));ns=normalize(ns);vec3 g=normalize(vn);
- // 붓털 결의 도드라짐(표면 좌표에서 계산해 물체와 함께 돈다)
- vec3 d=normalize(vd),e1=normalize(cross(abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),d)),e2=cross(d,e1);float e=1.6/float(textureSize(T2,0).x);
- float hx=texture(T2,d+e1*e*2.).r-texture(T2,d-e1*e*2.).r,hy=texture(T2,d+e2*e*2.).r-texture(T2,d-e2*e*2.).r;
- vec3 b=-(e1*hx+e2*hy);b-=g*dot(b,g);
- float k=paint*stroke;
- s.N=normalize(R*normalize(mix(g,ns,min(k,1.25))+b*.62*k));
- s.a=mix(vc,mix(vc,t0.rgb,min(1.,.35+stroke*.65)),paint);s.h=mix(.5,t2.r,min(k,1.5));s.g=t2.g;s.r=mix(.5,t2.b,k);return s;}
-vec3 shade(Surf s,float ao){
- float nl=dot(s.N,L),nv=max(dot(s.N,s.V),0.),gv=max(dot(s.Ng,s.V),0.);
- // 평범한 3D
- vec3 Hf=normalize(L+s.V);vec3 plain=s.a*(.30+.80*max(dot(s.Ng,L),0.)*lightCol)*ao+lightCol*spec*.55*pow(max(dot(s.Ng,Hf),0.),46.);
- // 그림
- float d=nl*.5+.5+(s.h-.5)*.16+(s.r-.5)*.10;d*=mix(1.,ao,.6);
- vec3 a=s.a,lum=vec3(dot(a,vec3(.3,.6,.1)));
- vec3 deep=a*deepT,sh=a*shadowT,mid=mix(lum,a,1.12)*vec3(.90,.84,.82),lit=a*mix(vec3(1),lightCol,.75)*1.07,hi=mix(lit,lightCol*1.06,.40);
- vec3 c=mix(deep,sh,smoothstep(.20,.29,d));c=mix(c,mid,smoothstep(.43,.50,d));c=mix(c,lit,smoothstep(.62,.70,d));c=mix(c,hi,smoothstep(.875,.94,d));
- // 그늘 쪽으로 돌아 들어오는 차가운 반사광
- vec3 B=normalize(-L*vec3(1,.75,.2)+s.V*.15);float rb=smoothstep(.30,.62,dot(s.N,B)+(s.h-.5)*.3)*smoothstep(.52,.42,gv*.6+nv*.4+(s.r-.5)*.24);
- c=mix(c,bounceC*(.62+.34*lum),rb*.72);
- // 빛 받는 쪽 가장자리의 얇은 빛
- c+=lightCol*a*.22*smoothstep(.45,.2,gv)*smoothstep(.2,.6,nl);
- // 터치 모양으로 끊긴 반짝임
- float sp=dot(s.N,Hf)+(s.h-.5)*.035;c=mix(c,lightCol*1.10,spec*smoothstep(.962,.978,sp)*smoothstep(.35,.7,s.g+.2)*.85*s.one);
- return mix(plain,c,paint);}
-`;
 const matFS = PAINT + `in vec3 wp,vn,vd,vc,op;out vec4 o;void main(){Surf s=surf(wp,vn,vd,vc);o=vec4(shade(s,1.),1);}`;
 const lineVS = NOISE + `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in float s;
 uniform mat4 VP,M;uniform vec2 res;uniform vec4 k;uniform float line;out float e,al;out vec3 op;
 void main(){vec4 w=M*vec4(p,1);vec3 N=normalize(mat3(M)*n);vec4 a=VP*w,b=VP*(w+vec4(N*.01,0));vec2 q=(b.xy/b.w-a.xy/a.w)*res;q/=max(length(q),1e-5);
  float g=n3(p*k.z+k.w),h=n3(p*k.z*2.3+k.w*2.);float on=smoothstep(k.y,k.y+.22,g*.7+h*.3);
  float wd=k.x*on*(.25+1.5*h*h+.5*g)*min(line,1.5)*res.y/1080.;float off=fract(k.w)*24.*(h-.12)*res.y/1080.;
- al=on*min(line*1.6,1.);e=s;op=p;a.xy+=q*(off+s*(wd+.7))/res*2.*a.w;a.z-=.004*a.w;gl_Position=a;if(line<.01||on<.01)gl_Position=vec4(2,2,2,1);}`;
+ al=on*min(line*1.6,1.);e=s;op=p;a.xy+=q*(off+s*(wd+.7))/res*2.*a.w;a.z-=.004*a.w;gl_Position=a;}`;
 const lineFS = NOISE + `in float e,al;in vec3 op;uniform vec4 col;out vec4 o;void main(){float g=n3(op*90.);o=vec4(col.rgb,col.a*al*smoothstep(1.,.45,abs(e))*(.74+.3*g));}`;
 const fsVS = `out vec2 uv;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
-const bgFS = NOISE + `in vec2 uv;uniform sampler2D T0,T2;uniform vec3 bgC,L,lightCol;uniform vec2 res;uniform float paint,stroke;out vec4 o;
-void main(){vec2 a=res/max(res.x,res.y*16./9.);a=vec2(res.x/res.y,1.)/max(res.x/res.y,16./9.)*vec2(1.,16./9.);vec2 t=(uv-.5)*vec2(a.x,a.y)+.5;
+const bgFS = NOISE + `in vec2 uv;uniform sampler2D T0,T2;uniform vec3 bgC,L,lightCol;uniform vec2 res;uniform vec3 gc;uniform vec4 gp;uniform float paint,stroke;out vec4 o;
+void main(){vec2 a=vec2(res.x/res.y,1.)/max(res.x/res.y,16./9.)*vec2(1.,16./9.);vec2 t=(uv-.5)*vec2(a.x,a.y)+.5;
  vec4 c=texture(T0,t);float h=texture(T2,t).r;vec2 e=1.5/vec2(textureSize(T2,0));float dx=texture(T2,t+vec2(e.x,0)).r-h,dy=texture(T2,t+vec2(0,e.y)).r-h;
  vec2 q=(uv-.5)*vec2(res.x/res.y,1.);float glow=dot(q,L.xy)*.30-dot(q,q)*.34;
  float v=(c.r-.5)*.55*stroke+glow+.04;vec3 dk=bgC*bgC*vec3(.55,.52,.72),lt=mix(bgC,vec3(1),.42)*mix(vec3(1),lightCol,.5);
  vec3 p=v<0.?mix(bgC,dk,min(-v*2.1,1.)):mix(bgC,lt,min(v*1.7,1.));p*=1.+(c.g-.5)*.28*stroke*vec3(1,.1,-1);p+=dot(vec2(dx,dy),L.xy)*-.16*stroke;
- o=vec4(mix(bgC*(1.+glow*.5),p,paint),1);}`;
+ float gd=length((uv-gp.xy)*vec2(res.x/res.y,1.))/gp.z,gs=gd+(.5-c.r)*.9*paint*stroke,gw=mix(exp(-gd*gd*1.6),smoothstep(1.25,1.0,gs)*.18+smoothstep(.85,.62,gs)*.26+smoothstep(.5,.3,gs)*.34,paint)*gp.w;
+ vec3 q0=mix(bgC*(1.+glow*.5),p,paint);o=vec4(q0+gc*gw*(.35+q0*1.3),1);}`;
 const blurFS = `in vec2 uv;uniform sampler2D T0;uniform vec2 dir;uniform float cut;out vec4 o;void main(){vec3 c=vec3(0);float w=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);vec3 x=texture(T0,uv+dir*float(i)).rgb;c+=g*(cut>0.?max(x-cut,0.):x);w+=g;}o=vec4(c/w,1);}`;
 const postFS = `in vec2 uv;uniform sampler2D T0,T1,T2;uniform vec2 res;uniform float paint;out vec4 o;void main(){vec2 e=1./res;vec3 c=texture(T0,uv).rgb;
  vec3 n=(texture(T0,uv+vec2(e.x,0)).rgb+texture(T0,uv-vec2(e.x,0)).rgb+texture(T0,uv+vec2(0,e.y)).rgb+texture(T0,uv-vec2(0,e.y)).rgb)*.25;c=max(c+clamp(c-n,-.12,.12)*.45*paint,0.);
@@ -87,24 +53,26 @@ function pick(name) { // 텍스처는 지금 물체 것만 들고 있는다
 const persp = (f, a, n, z) => new Float32Array([f / a, 0, 0, 0, 0, f, 0, 0, 0, 0, (z + n) / (n - z), -1, 0, 0, 2 * z * n / (n - z), 0]);
 let cam = {};
 function camera() { const a = W / H, D = cur().dist * Math.max(1, 1.5 / a) / S.zoom, p = persp(3.4, a, .5, 60); /* 눈은 (0,0,D) */ p[14] = p[14] - D * p[10]; p[15] = D; cam = { VP: p, eye: [0, 0, D], D }; }
-const full = u => { gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+const proj = p => { const c = [0, 1, 3].map(i => cam.VP[i] * p[0] + cam.VP[4 + i] * p[1] + cam.VP[8 + i] * p[2] + cam.VP[12 + i]); return [(c[0] / c[2] * .5 + .5) * innerWidth, (.5 - c[1] / c[2] * .5) * innerHeight]; };
+const full = () => { gl.bindVertexArray(quad); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 const LINES = [[2.7, .40, 2.1, 3.0, 0, .9], [2.1, .45, 1.7, 7.42, 1, .95], [1.1, .47, 1.5, 12.7, 0, .75]]; // 굵기, 끊김 문턱, 노이즈 크기, 씨앗(.소수 = 벗어남), 색, 진하기
 function drawLines(it, M) {
   if (S.line < .01 || S.paint < .01 || it.noLine) return;
   const eye = V.mul(Q.rot(Q.conj(it.q), V.sub(cam.eye, it.p)), 1 / it.s), n = outline(it.part, it.cut || 'all', eye); if (!n) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, lineVAO.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBuf, 0, n); const m = { ...cur().mat, ...it.mat };
-  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w, cut, f, sd], line: S.line * S.paint, col: [...(c ? m.line2 : m.line), al] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); }
+  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w, cut, f, sd], line: S.line * S.paint, col: [...(c ? m.line2 : m.line), al] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
 }
 let lineVAO;
-const common = it => { const m = { ...cur().mat, ...it.mat }; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, paint: S.paint, stroke: S.stroke, T0: it.part.tex?.[0], T1: it.part.tex?.[1], T2: it.part.tex?.[2] }; };
+const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: m.bump ?? .62, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
 const mesh = it => { const c = it.part.cuts[it.cut || 'all']; gl.bindVertexArray(c.vao.a); gl.drawElements(gl.TRIANGLES, c.vao.n, gl.UNSIGNED_INT, 0); };
 function resolve() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, FB.main.f); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms.f); }
 function render() {
   resize(); camera(); const o = cur(), items = o.items(S.q);
   gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms.f); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
-  P.bg({ T0: bgTex[0], T2: bgTex[2], bgC: hex(S.bg), L: S.L, lightCol: hex(S.light), res: [W, H], paint: S.paint, stroke: S.stroke }); full();
+  const g = o.glow?.() || { p: [0, 0, 0], c: [0, 0, 0], r: 1, k: 0 }, gp = proj(g.p);
+  P.bg({ gc: g.c, gp: [gp[0] / innerWidth, 1 - gp[1] / innerHeight, g.r * S.zoom, g.k], T0: bgTex[0], T2: bgTex[2], bgC: hex(S.bg), L: S.L, lightCol: hex(S.light), res: [W, H], paint: S.paint, stroke: S.stroke }); full();
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
-  for (const it of items) { it.s ??= 1; it.M = model(it.p, it.q, it.s); if (it.late) continue; P[it.prog || 'mat']({ ...common(it), ...it.u }); mesh(it); }
+  for (const it of items) { it.s ??= 1; it.M = model(it.p, it.q, it.s); if (it.late) continue; if (it.flip === 1) gl.cullFace(gl.FRONT); if (it.flip === 2) gl.disable(gl.CULL_FACE); if (it.a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); P[it.prog || 'mat']({ ...common(it), flip: it.flip || 0, ...it.u }); mesh(it); gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
   gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   for (const it of items) if (!it.late) drawLines(it, it.M);
   o.late?.(items);

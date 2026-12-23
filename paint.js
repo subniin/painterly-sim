@@ -155,6 +155,41 @@ void main(){
  vec3 c=vc*(1.+(hair-.5)*.10)+ridge*.01;
  o0=vec4(c,a);o1=vec4(normalize(vn)*.5+.5,a);o2=vec4(clamp(ht,0.,1.),vs.y,fract(sd*3.7),a);
 }`;
+const sceneVS = `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 d;layout(location=3)in vec3 c;
+uniform mat4 VP,M;out vec3 wp,vn,vd,vc,op;void main(){vec4 w=M*vec4(p,1);wp=w.xyz;vn=n;vd=d;vc=c;op=p;gl_Position=VP*w;}`;
+// 그림 속 빛: 터치마다 하나뿐인 법선으로 밝기를 정하고 몇 단계로 끊는다. 단계마다 색상이 다르다.
+const PAINT = NOISE + `
+uniform mat4 M;uniform vec3 eye,L,lightCol,shadowT,deepT,bounceC,bgC;uniform float paint,stroke,spec,bump;uniform samplerCube T0,T1,T2;
+struct Surf{vec3 a,N,Ng,V;float h,g,r,one;};
+Surf surf(vec3 wp,vec3 vn,vec3 vd,vec3 vc){
+ Surf s;mat3 R=mat3(M);float sc=length(R[0]);R/=sc;s.V=normalize(eye-wp);s.Ng=normalize(R*vn);
+ vec4 t0=texture(T0,vd),t1=texture(T1,vd),t2=texture(T2,vd);
+ vec3 ns=t1.xyz*2.-1.;s.one=smoothstep(.90,.985,length(ns));ns=normalize(ns);vec3 g=normalize(vn);
+ // 붓털 결의 도드라짐(표면 좌표에서 계산해 물체와 함께 돈다)
+ vec3 d=normalize(vd),e1=normalize(cross(abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),d)),e2=cross(d,e1);float e=1.6/float(textureSize(T2,0).x);
+ float hx=texture(T2,d+e1*e*2.).r-texture(T2,d-e1*e*2.).r,hy=texture(T2,d+e2*e*2.).r-texture(T2,d-e2*e*2.).r;
+ vec3 b=-(e1*hx+e2*hy);b-=g*dot(b,g);
+ float k=paint*stroke;
+ s.N=normalize(R*normalize(mix(g,ns,min(k,1.25))+b*bump*k));
+ s.a=mix(vc,mix(vc,t0.rgb,min(1.,.35+stroke*.65)),paint);s.h=mix(.5,t2.r,min(k,1.5));s.g=t2.g;s.r=mix(.5,t2.b,k);return s;}
+vec3 shade(Surf s,float ao){
+ float nl=dot(s.N,L),nv=max(dot(s.N,s.V),0.),gv=max(dot(s.Ng,s.V),0.);
+ // 평범한 3D
+ vec3 Hf=normalize(L+s.V);vec3 plain=s.a*(.30+.80*max(dot(s.Ng,L),0.)*lightCol)*ao+lightCol*spec*.55*pow(max(dot(s.Ng,Hf),0.),46.);
+ // 그림
+ float d=nl*.5+.5+(s.h-.5)*.16+(s.r-.5)*.10;d*=mix(1.,ao,.6);
+ vec3 a=s.a,lum=vec3(dot(a,vec3(.3,.6,.1)));
+ vec3 deep=a*deepT,sh=a*shadowT,mid=mix(lum,a,1.12)*vec3(.90,.84,.82),lit=a*mix(vec3(1),lightCol,.75)*1.07,hi=mix(lit,lightCol*1.06,.40);
+ vec3 c=mix(deep,sh,smoothstep(.20,.29,d));c=mix(c,mid,smoothstep(.43,.50,d));c=mix(c,lit,smoothstep(.62,.70,d));c=mix(c,hi,smoothstep(.875,.94,d));
+ // 그늘 쪽으로 돌아 들어오는 차가운 반사광
+ vec3 B=normalize(-L*vec3(1,.75,.2)+s.V*.15);float rb=smoothstep(.30,.62,dot(s.N,B)+(s.h-.5)*.3)*smoothstep(.52,.42,gv*.6+nv*.4+(s.r-.5)*.24);
+ c=mix(c,bounceC*(.62+.34*lum),rb*.72);
+ // 빛 받는 쪽 가장자리의 얇은 빛
+ c+=lightCol*a*.22*smoothstep(.45,.2,gv)*smoothstep(.2,.6,nl);
+ // 터치 모양으로 끊긴 반짝임
+ float sp=dot(s.N,Hf)+(s.h-.5)*.035;c=mix(c,lightCol*1.10,spec*smoothstep(.962,.978,sp)*smoothstep(.35,.7,s.g+.2)*.85*s.one);
+ return mix(plain,c,paint);}
+`;
 let bakeProg, bakeFB;
 function bake(strokes, mesh, res, cube = true, clear = [.5, .5, .5]) {
   bakeProg ||= program(strokeVS, strokeFS); bakeFB ||= gl.createFramebuffer();

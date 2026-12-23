@@ -7,7 +7,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export async function open({ headed = false, w = 1920, h = 1080, file = path.join(ROOT, 'index.html'), hash = '', args = [] } = {}) {
+export async function open({ headed = false, w = 1920, h = 1080, file = path.join(ROOT, 'index.html'), hash = '', url, args = [] } = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), 'paint-'));
   const p = spawn(CHROME, [`--user-data-dir=${dir}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
     '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${w},${h}`, ...(headed ? ['--start-fullscreen'] : ['--headless=new']), ...args, 'about:blank'], { stdio: 'ignore' });
@@ -28,7 +28,7 @@ export async function open({ headed = false, w = 1920, h = 1080, file = path.joi
   const send = (method, params = {}) => new Promise((a, b) => { wait.set(++id, [a, b]); ws.send(JSON.stringify({ id, method, params })); });
   await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
   if (!headed) await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: pathToFileURL(file).href + hash }); await sleep(1500);
+  await send('Page.navigate', { url: url || pathToFileURL(file).href + hash }); await sleep(1500);
   const ev = async x => {
     const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
