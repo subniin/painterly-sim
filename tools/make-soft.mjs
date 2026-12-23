@@ -3,6 +3,6 @@ import { open, ROOT } from './cdp.mjs'; import { writeFileSync, mkdirSync } from
 const T = path.join(ROOT, '.work', 'ba'); mkdirSync(T, { recursive: true });
 await Promise.all([path.join(ROOT, '.work/v1w/index.html'), path.join(ROOT, 'index.html')].map(async (file, k) => {
   const c = await open({ file }); await c.ev(`S.hold=true;$('panel').hidden=true;1`);
-  for (const [i, o] of ['lemon', 'pumpkin', 'candle', 'jar'].entries()) { await c.ev(`(async()=>{await pick('${o}');for(let i=0;i<40;i++){S.t+=1/60;cur().step(1/60)}render();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})()`); writeFileSync(`${T}/b${i * 2 + k}.jpg`, await c.shot()); } await c.close();
+  for (const [i, o] of ['lemon', 'pumpkin', 'candle', 'jar'].entries()) { await c.ev(`(async()=>{await (typeof pickNow === "function" ? pickNow : pick)('${o}');for(let i=0;i<40;i++){S.t+=1/60;cur().step(1/60)}render();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))})()`); writeFileSync(`${T}/b${i * 2 + k}.jpg`, await c.shot()); } await c.close();
 }));
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', `${T}/b%d.jpg`, '-frames:v', '1', '-vf', 'scale=1200:-1,tile=2x4:padding=8', '-q:v', '2', path.join(ROOT, 'out/soft-before-after.jpg')]);

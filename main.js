@@ -1,6 +1,6 @@
 'use strict';
 const $ = i => document.getElementById(i);
-const S = { obj: 'lemon', paint: 1, soft: 1, size: 1, stroke: 1, line: 1, light: '#ffffff', bg: '#888888', zoom: 1, L: V.norm([-.62, .72, .62]), q: I4, w: [0, 0, 0], idle: 9, t: 0, hold: false };
+const S = { obj: '', paint: 1, soft: 1, size: 1, stroke: 1, line: 1, light: '#ffffff', bg: '#888888', zoom: 1, L: V.norm([-.62, .72, .62]), q: I4, w: [0, 0, 0], idle: 9, t: 0, hold: false };
 let W = 1, H = 1, FB = {}, P = {}, bgTex, quad;
 
 const matFS = PAINT + `in vec3 wp,vn,vd,vc,op;out vec4 o;void main(){Surf s=surf(wp,vn,vd,vc);o=vec4(shade(s,1.),1);}`;
@@ -57,10 +57,24 @@ function makeBg() { // 배경 붓질. 색은 그릴 때 입히고 여기에는 �
   bgTex = bake({ v: new Float32Array(out), i: new Uint32Array(idx) }, null, [2048, 1152], false);
 }
 const cur = () => OBJ[S.obj];
-function rebuild(all) { const o = cur(); for (const k in o.parts) if (all || !o.parts[k].tex) buildPart(o.parts[k], S.size); if (all || !bgTex) makeBg(); }
-function pick(name) { // 텍스처는 지금 물체 것만 들고 있는다
-  if (cur().parts && name !== S.obj) for (const k in cur().parts) { const p = cur().parts[k]; p.tex?.forEach(t => gl.deleteTexture(t)); p.tex = null; }
-  S.obj = name; const o = cur(); o.reset(); S.q = o.start; S.w = [0, 0, 0]; S.idle = 9; S.light = o.light; S.bg = o.bg; S.zoom = 1; rebuild(); sync();
+const progSrc = {};
+function* prepare(name, size) {
+  const o = OBJ[name]; for (const k in o.parts) yield* preparePart(o.parts[k], size); for (const n in o.progs || {}) if (!P[n]) { P[n] = program(...o.progs[n]); yield; }
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+let job = 0;
+async function slowly(gen, budget, alive) { // 한 번에 budget(ms)만 일하고 화면에 양보한다
+  for (;;) { const t = performance.now(); while (performance.now() - t < budget) if (gen.next().done) return true; await pause(budget > 6 ? 0 : 12); if (!alive()) return false; }
+}
+function show(name) { // 텍스처는 지금 물체 것만 들고 있는다
+  if (name !== S.obj && cur()) for (const k in cur().parts) freeTex(cur().parts[k]);
+  const o = OBJ[name]; for (const k in o.parts) bakePart(o.parts[k]); S.obj = name; S.q = o.start; S.w = [0, 0, 0]; S.idle = 9; S.light = o.light; S.bg = o.bg; S.zoom = 1; o.reset(); sync();
+}
+function pickNow(name) { ++job; for (const _ of prepare(name, S.size)); show(name); } // 검사용: 한 번에
+async function pick(name) { const j = ++job; mark(name); if (await slowly(prepare(name, S.size), 11, () => j === job)) { show(name); warm(j); } }
+async function resizeBrush() { const j = ++job, n = S.obj; if (await slowly(prepare(n, S.size), 11, () => j === job)) { for (const k in OBJ[n].parts) bakePart(OBJ[n].parts[k]); makeBg(); warm(j); } }
+async function warm(j) { // 놀 때 나머지 물체를 미리 준비한다
+  await pause(1200); const names = Object.keys(OBJ), i = names.indexOf(S.obj); for (let k = 1; k < names.length; k++) { if (j !== job || !await slowly(prepare(names[(i + k) % names.length], S.size), 3, () => j === job)) return; }
 }
 
 // ───────── 그리기 ─────────
@@ -77,7 +91,7 @@ function drawLines(it, M) {
   for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w * (1 - .34 * S.soft), cut + .09 * S.soft, f, sd], line: S.line * S.paint, col: [...V.mix(c ? m.line2 : m.line, c ? [1, 1, 1] : m.shadow, c ? 0 : .22 * S.soft), al * (1 - .30 * S.soft)] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
 }
 let lineVAO;
-const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: (m.bump ?? .62) * (1 - .45 * S.soft), soft: S.soft, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
+const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: (m.bump ?? .62) * (1 - .45 * S.soft), soft: S.soft, morph: it.part.live ? 1 : 0, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
 const mesh = it => { const c = it.part.cuts[it.cut || 'all']; gl.bindVertexArray(c.vao.a); gl.drawElements(gl.TRIANGLES, c.vao.n, gl.UNSIGNED_INT, 0); };
 function resolve() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, FB.main.f); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms.f); }
 function render() {
@@ -86,7 +100,7 @@ function render() {
   const g = o.glow?.() || { p: [0, 0, 0], c: [0, 0, 0], r: 1, k: 0 }, gp = proj(g.p);
   P.bg({ gc: g.c, gp: [gp[0] / innerWidth, 1 - gp[1] / innerHeight, g.r * S.zoom, g.k], T0: bgTex[0], T2: bgTex[2], bgC: hex(S.bg), L: S.L, lightCol: hex(S.light), res: [W, H], paint: S.paint, stroke: S.stroke, soft: S.soft }); full();
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
-  for (const it of items) { it.s ??= 1; it.M = model(it.p, it.q, it.s); if (it.late) continue; if (it.flip === 1) gl.cullFace(gl.FRONT); if (it.flip === 2) gl.disable(gl.CULL_FACE); if (it.a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); P[it.prog || 'mat']({ ...common(it), flip: it.flip || 0, ...it.u }); mesh(it); gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
+  for (const it of items) { it.s ??= 1; it.M = model(it.p, it.q, it.s); if (it.sy) for (const k of [4, 5, 6]) it.M[k] *= it.sy; if (it.late) continue; if (it.flip === 1) gl.cullFace(gl.FRONT); if (it.flip === 2) gl.disable(gl.CULL_FACE); if (it.a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); P[it.prog || 'mat']({ ...common(it), flip: it.flip || 0, ...it.u }); mesh(it); gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
   gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   for (const it of items) if (!it.late) drawLines(it, it.M);
   o.late?.(items);
@@ -96,6 +110,23 @@ function render() {
   if (sf > .01) { draw(t, 'tensor', { T0: main.t, e: [px / W, px / H] }); pass(t2, t.t, [.5 / t.w, 0]); pass(t, t2.t, [0, .5 / t.h]); draw(kuwa, 'kuwa', { T0: main.t, T1: t.t, e: [px / W, px / H], soft: sf }); img = kuwa.t; }
   pass(a, main.t, [1.5 / a.w, 0], 1.12); pass(a2, a.t, [0, 1.2 / a.h]); pass(b, a2.t, [1.2 / b.w, 0]); pass(b2, b.t, [0, 1.2 / b.h]);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); P.post({ T0: img, T1: a2.t, T2: b2.t, res: [W, H], paint: S.paint * (1 - .5 * S.soft) }); full();
+}
+
+// 물감 알갱이: 눈, 비, 김, 물방울. 하나하나가 짧은 붓 터치다. [위치3, 길이, 너비, 각도, 색3, 진하기, 씨앗]
+const dabVS = `layout(location=0)in vec3 p;layout(location=1)in vec4 q;layout(location=2)in vec4 c;layout(location=3)in vec2 k;uniform mat4 VP;out vec2 uv;out vec4 vc;out float sd;
+void main(){float a=q.z;vec2 v=vec2(k.x*q.x,k.y*q.y);vec4 w=VP*vec4(p,1);w.xy+=vec2(VP[0][0]*(v.x*cos(a)-v.y*sin(a)),VP[1][1]*(v.x*sin(a)+v.y*cos(a)));uv=k;vc=c;sd=q.w;gl_Position=w;}`;
+const dabFS = NOISE + `in vec2 uv;in vec4 vc;in float sd;uniform float paint;out vec4 o;void main(){float h=n2(vec2(uv.y*3.+sd*9.,uv.x*1.3+sd*5.));float r=length(uv);r+=(h-.5)*.9*paint*smoothstep(.1,.8,r);float a=smoothstep(1.,mix(.25,.62,paint),r)*vc.a;if(a<.003)discard;o=vec4(vc.rgb*(1.+(h-.5)*.16*paint),a);}`;
+let dabV, dabA = new Float32Array(900 * 6 * 13);
+function dabs(list, add) { // list: {p, l, w, a, c, o, s}. 뒤에서 앞으로 그린다
+  if (!list.length) return; dabV ||= vao(dabA.byteLength, [3, 4, 4, 2], null, gl.DYNAMIC_DRAW); P.dab ||= program(dabVS, dabFS); let n = 0; list.sort((a, b) => a.p[2] - b.p[2]);
+  for (const d of list) { if (n > 899) break; const h = [...d.p, d.l, d.w, d.a || 0, d.s || 0, ...d.c, d.o]; [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach((k, i) => { const at = (n * 6 + i) * 13; dabA.set(h, at); dabA[at + 11] = k[0]; dabA[at + 12] = k[1]; }); n++; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, dabV.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dabA, 0, n * 78); gl.blendFunc(gl.SRC_ALPHA, add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); P.dab({ VP: cam.VP, paint: S.paint }); gl.bindVertexArray(dabV.a); gl.drawArrays(gl.TRIANGLES, 0, n * 6); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+// 유리: 뒷면, 지금까지 그린 장면을 굴절시킨 앞면, 선 순서로 그린다
+function glassPass(it, l, brine) {
+  const u = { ...common(it), lvl: [...l.n, l.d * it.s + V.dot(l.n, it.p)], res: [W, H], brine };
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); P.glass({ ...u, back: 1, T3: bgTex[0] }); mesh(it); gl.cullFace(gl.BACK); resolve();
+  gl.disable(gl.BLEND); gl.depthMask(true); P.glass({ ...u, back: 0, T3: FB.main.t }); mesh(it); gl.depthMask(false); gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); drawLines(it, it.M);
 }
 
 // ───────── 움직임 ─────────
@@ -129,19 +160,20 @@ function react() { cur().react(); sync(); }
 
 // ───────── 조절판 ─────────
 const objB = {};
-function sync() { for (const k of ['paint', 'soft', 'size', 'stroke', 'line', 'light', 'bg']) $(k).value = S[k]; for (const k in objB) objB[k].setAttribute('aria-pressed', k === S.obj); $('act').textContent = cur().act; }
+const mark = n => { for (const k in objB) objB[k].setAttribute('aria-pressed', k === n); };
+function sync() { for (const k of ['paint', 'soft', 'size', 'stroke', 'line', 'light', 'bg']) $(k).value = S[k]; mark(S.obj); $('act').textContent = cur().act; }
 const toggle = v => { $('panel').hidden = !v; $('show').hidden = v; };
 function savePNG() { render(); cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `그림-${cur().name}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); }
 function boot() {
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('이 브라우저에서는 WebGL2를 쓸 수 없습니다. Chrome이나 Edge 최신판으로 열어 주세요.');
   quad = gl.createVertexArray(); lineVAO = vao(lineBuf.byteLength, [3, 3, 1], null, gl.DYNAMIC_DRAW);
-  P = { mat: program(sceneVS, matFS), line: program(lineVS, lineFS), bg: program(fsVS, bgFS), blur: program(fsVS, blurFS), post: program(fsVS, postFS), tensor: program(fsVS, tensorFS), kuwa: program(fsVS, kuwaFS) }; for (const k in OBJ) for (const n in OBJ[k].progs || {}) P[n] = program(...OBJ[k].progs[n]);
-  for (const k in OBJ) { const b = objB[k] = document.createElement('button'); b.textContent = OBJ[k].name; b.onclick = () => pick(k); $('objs').append(b); }
+  P = { mat: program(sceneVS, matFS), line: program(lineVS, lineFS), bg: program(fsVS, bgFS), blur: program(fsVS, blurFS), post: program(fsVS, postFS), tensor: program(fsVS, tensorFS), kuwa: program(fsVS, kuwaFS) };
+  for (const k in OBJ) { const b = objB[k] = document.createElement('button'); b.innerHTML = `<i style="background-position:${Object.keys(OBJ).indexOf(k) / (Object.keys(OBJ).length - 1 || 1) * 100}% 0"></i>${OBJ[k].name}`; b.onclick = () => pick(k); $('objs').append(b); }
   for (const k of ['paint', 'soft', 'stroke', 'line']) $(k).oninput = e => S[k] = +e.target.value; for (const k of ['light', 'bg']) $(k).oninput = e => S[k] = e.target.value;
-  let tm; $('size').oninput = e => { S.size = +e.target.value; clearTimeout(tm); tm = setTimeout(() => rebuild(true), 120); };
+  let tm; $('size').oninput = e => { S.size = +e.target.value; clearTimeout(tm); tm = setTimeout(resizeBrush, 120); };
   $('act').onclick = react; $('png').onclick = savePNG; $('hide').onclick = () => toggle(false); $('show').onclick = () => toggle(true);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey) toggle($('panel').hidden); });
   cv.addEventListener('webglcontextlost', () => location.reload());
-  pick('lemon'); requestAnimationFrame(loop);
+  makeBg(); pickNow('lemon'); warm(job); requestAnimationFrame(loop);
 }
 try { boot(); } catch (e) { $('err').hidden = false; $('err').textContent = e.message; $('panel').hidden = true; console.error(e); }

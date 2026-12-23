@@ -10,11 +10,11 @@ if (!arg) {
 } else if (arg === 'look') {
   const c = await start(), L = ['[-.62,.72,.62]', '[.8,.35,.5]', '[-.2,-.75,.6]']; let n = 0;
   for (const [o, ...x] of [['lemon', 'go(.1)', 'react();go(3)', 'S.q=Q.mul(Q.axis([1,.6,0],1),S.q)'], ['pumpkin', 'go(.5)', 'S.q=Q.mul(Q.axis(Y,.75),S.q)', 'react();go(1)'], ['candle', 'go(2)', 'for(let i=0;i<14;i++){cur().hover(960,350,55,0);step(1/60)}', 'S.q=Q.mul(Q.axis(Z,.6),S.q);S.idle=0;go(1)'], ['jar', 'go(1)', 'for(let i=0;i<80;i++){S.idle=0;S.q=Q.mul(Q.axis(Z,-.017),S.q);step(1/60)};S.idle=0;go(1)', 'S.idle=0;S.q=Q.mul(Q.axis(Z,-1),S.q);go(1.5)']])
-    for (let i = 0; i < 3; i++) { await c.ev(`{${run}pick('${o}');S.L=V.norm(${L[o === 'candle' ? 0 : i]});${x[i]}}`); await paint(c); writeFileSync(`${T}/k${n++}.jpg`, await c.shot()); }
+    for (let i = 0; i < 3; i++) { await c.ev(`{${run}pickNow('${o}');S.L=V.norm(${L[o === 'candle' ? 0 : i]});${x[i]}}`); await paint(c); writeFileSync(`${T}/k${n++}.jpg`, await c.shot()); }
   await c.close(); ff(['-i', `${T}/k%d.jpg`, '-frames:v', '1', '-vf', 'scale=960:-1,tile=3x4:padding=6', '-q:v', '2', path.join(ROOT, 'out/look.jpg')]);
 } else {
   const i = +arg, c = await start(), len = [5.6, 4.6, 4.6, 4.6][i];
-  await c.ev(`pick('${NAMES[i]}');{const d=document.createElement('div');d.id='cur';d.style='position:fixed;width:22px;height:22px;margin:-11px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1px #0008;opacity:0;pointer-events:none';document.body.append(d)}for(let k=0;k<60;k++){S.t+=1/60;cur().step(1/60)}1`);
+  await c.ev(`pickNow('${NAMES[i]}');{const d=document.createElement('div');d.id='cur';d.style='position:fixed;width:22px;height:22px;margin:-11px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1px #0008;opacity:0;pointer-events:none';document.body.append(d)}for(let k=0;k<60;k++){S.t+=1/60;cur().step(1/60)}1`);
   const enc = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '60', '-i', '-', '-c:v', 'libx264', '-crf', '12', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', `${T}/${i}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   let cx = 0, cy = 0; const show = (x, y, d) => { cx = x; cy = y; return c.ev(`{const e=$('cur');e.style.left='${x}px';e.style.top='${y}px';e.style.opacity=1;e.style.background='${d ? '#fff9' : 'none'}'}`); }, hide = () => c.ev(`$('cur').style.opacity=0`);
   const at = (f, a, n, fn) => f >= a && f <= a + n ? fn((f - a) / n, f - a) : null, ease = s => s * s * (3 - 2 * s);

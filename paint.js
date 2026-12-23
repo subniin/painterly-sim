@@ -46,7 +46,7 @@ function walk(f, d, v) { // 표면에서 v만큼 간 곳의 방향
   let x = (va * bb - vb * ab) / D, y = (vb * aa - va * ab) / D; const m = Math.hypot(x, y); if (m > .5) { x *= .5 / m; y *= .5 / m; }
   return V.norm(V.add(V.mad(d, f.e1, x), V.mul(f.e2, y)));
 }
-function buildMesh(part) {
+function* buildMesh(part) {
   const n = part.grid || 48, vs = [], idx = [], pos = [], nor = [];
   for (let f = 0; f < 6; f++) {
     const base = pos.length;
@@ -54,6 +54,7 @@ function buildMesh(part) {
       const s = Math.tan((i / n * 2 - 1) * Math.PI / 4), t = Math.tan((j / n * 2 - 1) * Math.PI / 4), d = V.norm(FACE[f](s, t)), r = frame(part.map, d);
       pos.push(r.p); nor.push(r.n); vs.push(...r.p, ...r.n, ...d, ...part.color(r.p, r.n, d));
     }
+    yield;
     const ccw = V.dot(V.cross(V.sub(FACE[f](1, 0), FACE[f](0, 0)), V.sub(FACE[f](0, 1), FACE[f](0, 0))), FACE[f](0, 0)) > 0;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const a = base + j * (n + 1) + i, b = a + 1, c = a + n + 1, e = c + 1;
@@ -62,12 +63,16 @@ function buildMesh(part) {
   }
   return { vs: new Float32Array(vs), idx: new Uint32Array(idx), pos, nor };
 }
+function refresh(p) { // 움직이는 부품: live()로 모든 점과 법선을 다시 셈해 올린다. 붓자국은 처음 모양에 칠한 것이 그대로 따라온다
+  const m = p.mesh, vs = m.vs; for (let i = 0; i < m.pos.length; i++) { const k = i * 12, f = frame(p.live, [vs[k + 6], vs[k + 7], vs[k + 8]]); m.pos[i] = f.p; m.nor[i] = f.n; vs.set(f.p, k); vs.set(f.n, k + 3); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, p.cuts.all.vao.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, vs);
+}
 
 // ───────── 붓 터치 만들기 (CPU) ─────────
 // 정점: 방향3, uv2, 색3, 터치의 법선3, 씨앗, 윤기, 마른 정도, 높이
 const SV = 15;
-function makeStrokes(part, mesh, size, seed = 7) {
-  const R = rng(seed), out = [], idx = [], { idx: I, pos } = mesh;
+function* makeStrokes(part, mesh, size, seed = 7) {
+  const R = rng(seed), out = [], idx = [], I = mesh.idx, pos = mesh.base ? Array.from({ length: mesh.pos.length }, (_, i) => mesh.base.subarray(i * 12, i * 12 + 3)) : mesh.pos;
   const cum = new Float64Array(I.length / 3); let A = 0;
   for (let t = 0; t < cum.length; t++) { const a = pos[I[t * 3]], b = pos[I[t * 3 + 1]], c = pos[I[t * 3 + 2]]; A += V.len(V.cross(V.sub(b, a), V.sub(c, a))) / 2; cum[t] = A; }
   const pick = () => { // 넓이에 고르게
@@ -91,6 +96,7 @@ function makeStrokes(part, mesh, size, seed = 7) {
   for (const L of part.layers) {
     const w = L.w * size, l = L.l * size, N = Math.min(9000, Math.round(L.cover * A / (w * l)));
     for (let i = 0; i < N; i++) {
+      if (i % 12 === 0) yield;
       const d = pick(), f = frame(part.map, d); if (L.where && R() > L.where(f.p, f.n, d)) continue;
       let t = part.flow(f.p, f.n, d); t = V.norm(V.sub(t, V.mul(f.n, V.dot(t, f.n))));
       const a = (R() - .5) * 2 * (L.turn ?? .5) + (noise(f.p, 1.7, 3) - .5) * (L.sway ?? 1.6), b = V.cross(f.n, t); t = V.add(V.mul(t, Math.cos(a)), V.mul(b, Math.sin(a)));
@@ -155,17 +161,19 @@ void main(){
  vec3 c=vc*(1.+(hair-.5)*.10)+ridge*.01;
  o0=vec4(c,a);o1=vec4(normalize(vn)*.5+.5,a);o2=vec4(clamp(ht,0.,1.),vs.y,fract(sd*3.7),a);
 }`;
-const sceneVS = `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 d;layout(location=3)in vec3 c;
-uniform mat4 VP,M;out vec3 wp,vn,vd,vc,op;void main(){vec4 w=M*vec4(p,1);wp=w.xyz;vn=n;vd=d;vc=c;op=p;gl_Position=VP*w;}`;
+const sceneVS = `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 d;layout(location=3)in vec3 c;layout(location=4)in vec3 r;
+uniform mat4 VP,M;out vec3 wp,vn,vd,vc,op,vr;void main(){vec4 w=M*vec4(p,1);wp=w.xyz;vn=n;vd=d;vc=c;op=p;vr=r;gl_Position=VP*w;}`;
 // 그림 속 빛: 터치마다 하나뿐인 법선으로 밝기를 정하고 몇 단계로 끊는다. 단계마다 색상이 다르다.
 const PAINT = NOISE + `
 uniform mat4 M;uniform vec3 eye,L,lightCol,shadowT,deepT,bounceC,bgC;uniform float paint,stroke,spec,bump,soft;uniform samplerCube T0,T1,T2;
+in vec3 vr;uniform float morph;
 struct Surf{vec3 a,N,Ng,V;float h,g,r,one;};
 Surf surf(vec3 wp,vec3 vn,vec3 vd,vec3 vc){
  Surf s;mat3 R=mat3(M);float sc=length(R[0]);R/=sc;s.V=normalize(eye-wp);s.Ng=normalize(R*vn);
  // 부드러움: 터치의 색과 방향을 표면 위에서 이웃 터치와 섞는다(화면이 아니라 물체에 붙은 번짐)
  vec4 t0=texture(T0,vd),t1=texture(T1,vd),t2=texture(T2,vd);if(soft>0.){float k=soft*paint;t0=mix(t0,texture(T0,vd,3.2),k*.62);t1=mix(t1,texture(T1,vd,3.6),k*.70);t2=mix(t2,texture(T2,vd,2.6),k*.55);}
  vec3 ns=t1.xyz*2.-1.;s.one=smoothstep(mix(.90,.72,soft),mix(.985,.93,soft),length(ns));ns=normalize(ns);vec3 g=normalize(vn);
+ if(morph>.5){vec3 a=normalize(vr),x=cross(a,g);float c=dot(a,g);ns=c<-.98?-ns:ns*c+cross(x,ns)+x*dot(x,ns)/(1.+c);} // 휘어진 만큼 터치의 방향도 돌린다
  // 붓털 결의 도드라짐(표면 좌표에서 계산해 물체와 함께 돈다)
  vec3 d=normalize(vd),e1=normalize(cross(abs(d.y)<.9?vec3(0,1,0):vec3(1,0,0),d)),e2=cross(d,e1);float e=1.6/float(textureSize(T2,0).x);
  float hx=texture(T2,d+e1*e*2.).r-texture(T2,d-e1*e*2.).r,hy=texture(T2,d+e2*e*2.).r-texture(T2,d-e2*e*2.).r;
@@ -211,14 +219,19 @@ function bake(strokes, mesh, res, cube = true, clear = [.5, .5, .5]) {
   tex.forEach((_, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, null, 0));
   S.free(); B?.free(); gl.disable(gl.BLEND); return tex;
 }
-function buildPart(p, size) { // p.sub: {이름: 삼각형을 고르는 함수}
+// 준비는 조금씩 나눠서 한다(yield). 모형과 붓 터치는 CPU에 들고 있다가, 물체를 고를 때 GPU에 굽는다
+function* preparePart(p, size) { // p.sub: {이름: 삼각형을 고르는 함수}
   if (!p.mesh) {
-    p.mesh = buildMesh(p); p.cuts = { all: { idx: p.mesh.idx } };
-    for (const k in p.sub || {}) { const o = [], I = p.mesh.idx, P = p.mesh.pos; for (let t = 0; t < I.length; t += 3) if (p.sub[k](P[I[t]], P[I[t + 1]], P[I[t + 2]])) o.push(I[t], I[t + 1], I[t + 2]); p.cuts[k] = { idx: new Uint32Array(o) }; }
-    for (const k in p.cuts) p.cuts[k].vao = vao(p.mesh.vs, [3, 3, 3, 3], p.cuts[k].idx);
+    const mesh = yield* buildMesh(p); p.cuts = { all: { idx: mesh.idx } };
+    for (const k in p.sub || {}) { const o = [], I = mesh.idx, P = mesh.pos; for (let t = 0; t < I.length; t += 3) if (p.sub[k](P[I[t]], P[I[t + 1]], P[I[t + 2]])) o.push(I[t], I[t + 1], I[t + 2]); p.cuts[k] = { idx: new Uint32Array(o) }; }
+    for (const k in p.cuts) p.cuts[k].vao = vao(mesh.vs, [3, 3, 3, 3], p.cuts[k].idx, p.live && gl.DYNAMIC_DRAW);
+    if (p.live) { const v = mesh.vs, r = new Float32Array(mesh.pos.length * 3), b = gl.createBuffer(); mesh.base = v.slice(); for (let i = 0; i < mesh.pos.length; i++) r.set(v.subarray(i * 12 + 3, i * 12 + 6), i * 3); gl.bindVertexArray(p.cuts.all.vao.a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, r, gl.STATIC_DRAW); gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null); }
+    p.mesh = mesh; yield;
   }
-  p.tex?.forEach(t => gl.deleteTexture(t)); p.tex = bake(makeStrokes(p, p.mesh, size * (p.sizeK || 1)), p.mesh, p.res || 512);
+  if (p.size !== size) { const st = yield* makeStrokes(p, p.mesh, size * (p.sizeK || 1)); p.st = st; p.size = size; p.old = true; }
 }
+const freeTex = p => { p.tex?.forEach(t => gl.deleteTexture(t)); p.tex = null; };
+function bakePart(p) { if (p.tex && !p.old) return; freeTex(p); p.old = false; p.tex = bake(p.st, p.live ? { ...p.mesh, vs: p.mesh.base } : p.mesh, p.res || 512); }
 
 // 외곽선: 눈에서 본 표면의 경계(법선·시선 = 0)를 매 프레임 찾는다. 굵기와 끊김은 표면 위치로만 정해 선이 흔들리지 않는다
 let lineBuf = new Float32Array(1 << 18), sgn = new Float32Array(1 << 16);

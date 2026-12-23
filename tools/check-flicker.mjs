@@ -2,7 +2,7 @@
 import { open } from './cdp.mjs';
 const c = await open({ w: 1920, h: 1080 }); await c.ev(`S.hold=true;1`);
 for (const [o, k] of [['lemon', 'body'], ['pumpkin', 'outer'], ['candle', 'body'], ['jar', 'glass']]) for (const paint of [1, 0]) {
-  const r = await c.ev(`(()=>{pick('${o}');S.paint=${paint};const pts=cur().parts.${k}.mesh,tr=pts.pos.map(()=>[]),n=W*H*4,b=new Uint8Array(n);
+  const r = await c.ev(`(()=>{pickNow('${o}');S.paint=${paint};const pts=cur().parts.${k}.mesh,tr=pts.pos.map(()=>[]),n=W*H*4,b=new Uint8Array(n);
   for(let i=0;i<60;i++){S.q=Q.norm(Q.mul(Q.axis(Y,cur().spin/60),S.q));render();gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,b);const it=cur().items(S.q).find(x=>x.part===cur().parts.${k}),s=it.s||1;
    pts.pos.forEach((p,j)=>{if(j%5)return;const w=V.add(it.p,Q.rot(it.q,V.mul(p,s))),m=Q.rot(it.q,pts.nor[j]);if(V.dot(m,V.norm(V.sub(cam.eye,w)))<.3)return tr[j].push(null);const q=proj(w),x=Math.round(q[0]*W/innerWidth),y=Math.round(H-q[1]*H/innerHeight);let a=0;for(let u=-2;u<3;u++)for(let v=-2;v<3;v++)a+=b[((y+v)*W+x+u)*4+1];tr[j].push(a/25);});}
   let flick=0,all=0,step=0;for(const t of tr)for(let i=2;i<t.length;i++){if(t[i]==null||t[i-1]==null||t[i-2]==null)continue;const a=t[i-1]-t[i-2],d=t[i]-t[i-1];all++;step=Math.max(step,Math.abs(d));if(Math.abs(a)>16&&Math.abs(d)>16&&a*d<0)flick++;}

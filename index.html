@@ -12,13 +12,15 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 canvas.grab{cursor:grabbing}
 #sun{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s;border:2px solid #fff;box-shadow:0 0 0 1px #0006,0 0 22px 6px var(--c,#fff8);background:var(--c,#fff)}
 #sun.on{opacity:.95}
-#panel{position:fixed;left:18px;bottom:18px;width:236px;padding:12px 14px 14px;background:#1b1a1de0;border-radius:10px}
+#panel{position:fixed;left:18px;bottom:18px;width:264px;max-height:calc(100vh - 36px);overflow:auto;padding:12px 14px 14px;background:#1b1a1de0;border-radius:10px}
 #panel[hidden]{display:none}
 #objs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px}
 button{font:inherit;color:inherit;background:#ffffff17;border:0;border-radius:6px;padding:7px 4px;cursor:pointer}
 button:hover{background:#ffffff2b}
 button[aria-pressed=true]{background:#f4efe6;color:#1b1a1d}
 button:focus-visible,input:focus-visible{outline:2px solid #ffd35c;outline-offset:2px}
+#objs button{padding:4px 0 5px;font-size:11.5px;white-space:nowrap}
+#objs i{display:block;height:44px;margin:0 4px 4px;border-radius:5px;background:url(thumbs.jpg) 0 0/auto 100%}
 #act{width:100%;margin-bottom:6px}
 label{display:flex;align-items:center;gap:10px;height:27px}
 label span{flex:0 0 74px;white-space:nowrap}
@@ -49,6 +51,7 @@ input[type=color]{width:44px;height:21px;padding:0;border:0;border-radius:4px;ba
 <div id="err" hidden></div>
 <script src="paint.js"></script>
 <script src="objects.js"></script>
+<script src="objects2.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

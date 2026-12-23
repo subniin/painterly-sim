@@ -301,9 +301,7 @@ OBJ.jar = (() => {
       return [{ part: lid, ...a }, ...B.map((b, i) => ({ part: cuke, p: V.add(a.p, Q.rot(q, V.mul(V.mix(b.p[1], b.p[2], .5), a.s))), q: Q.mul(q, b.q), s: a.s, mat: wet })), { part: glass, ...a, late: 1 }];
     },
     late(items) {
-      const it = items.at(-1); it.mat = { bump: .10 }; const l = level(S.q), u = { ...common(it), lvl: [...l.n, l.d * it.s + V.dot(l.n, it.p)], res: [W, H], brine: [.80, .90, .50] };
-      gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); P.glass({ ...u, back: 1, T3: bgTex[0] }); mesh(it); gl.cullFace(gl.BACK); resolve();
-      gl.disable(gl.BLEND); gl.depthMask(true); P.glass({ ...u, back: 0, T3: FB.main.t }); mesh(it); gl.depthMask(false); gl.enable(gl.BLEND); gl.disable(gl.CULL_FACE); drawLines(it, it.M); drawLines(items[0], items[0].M);
+      const it = items.at(-1); it.mat = { bump: .10 }; glassPass(it, level(S.q), [.80, .90, .50]); drawLines(items[0], items[0].M);
     },
     progs: {
       glass: [sceneVS, PAINT + `in vec3 wp,vn,vd,vc,op;uniform sampler2D T3;uniform vec4 lvl;uniform vec3 brine;uniform vec2 res;uniform float back;out vec4 o;
