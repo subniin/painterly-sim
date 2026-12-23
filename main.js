@@ -5,11 +5,11 @@ let W = 1, H = 1, FB = {}, P = {}, bgTex, quad;
 
 const matFS = PAINT + `in vec3 wp,vn,vd,vc,op;out vec4 o;void main(){Surf s=surf(wp,vn,vd,vc);o=vec4(shade(s,1.),1);}`;
 const lineVS = NOISE + `layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in float s;
-uniform mat4 VP,M;uniform vec2 res;uniform vec4 k;uniform float line;out float e,al;out vec3 op;
+uniform mat4 VP,M;uniform vec2 res;uniform vec4 k;uniform float line,zb;out float e,al;out vec3 op;
 void main(){vec4 w=M*vec4(p,1);vec3 N=normalize(mat3(M)*n);vec4 a=VP*w,b=VP*(w+vec4(N*.01,0));vec2 q=(b.xy/b.w-a.xy/a.w)*res;q/=max(length(q),1e-5);
  float g=n3(p*k.z+k.w),h=n3(p*k.z*2.3+k.w*2.);float on=smoothstep(k.y,k.y+.22,g*.7+h*.3);
  float wd=k.x*on*(.25+1.5*h*h+.5*g)*min(line,1.5)*res.y/1080.;float off=fract(k.w)*24.*(h-.12)*res.y/1080.;
- al=on*min(line*1.6,1.);e=s;op=p;a.xy+=q*(off+s*(wd+.7))/res*2.*a.w;a.z-=.004*a.w;gl_Position=a;}`;
+ al=on*min(line*1.6,1.);e=s;op=p;a.xy+=q*(off+s*(wd+.7))/res*2.*a.w;a.z-=zb*a.w;gl_Position=a;}`;
 const lineFS = NOISE + `in float e,al;in vec3 op;uniform vec4 col;out vec4 o;void main(){float g=n3(op*90.);o=vec4(col.rgb,col.a*al*smoothstep(1.,.45,abs(e))*(.74+.3*g));}`;
 const fsVS = `out vec2 uv;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
 const bgFS = NOISE + `in vec2 uv;uniform sampler2D T0,T2;uniform vec3 bgC,L,lightCol;uniform vec2 res;uniform vec3 gc;uniform vec4 gp;uniform float paint,stroke,soft;out vec4 o;
@@ -89,7 +89,7 @@ function drawLines(it, M) {
   if (S.line < .01 || S.paint < .01 || it.noLine) return;
   const eye = V.mul(Q.rot(Q.conj(it.q), V.sub(cam.eye, it.p)), 1 / it.s), n = outline(it.part, it.cut || 'all', eye); if (!n) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, lineVAO.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBuf, 0, n); const m = { ...cur().mat, ...it.mat };
-  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w * (1 - .34 * S.soft), cut + .09 * S.soft, f, sd], line: S.line * S.paint, col: [...V.mix(c ? m.line2 : m.line, c ? [1, 1, 1] : m.shadow, c ? 0 : .22 * S.soft), al * (1 - .30 * S.soft)] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
+  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, zb: it.zb || .004, res: [W, H], k: [w * (1 - .34 * S.soft), cut + .09 * S.soft, f, sd], line: S.line * S.paint, col: [...V.mix(c ? m.line2 : m.line, c ? [1, 1, 1] : m.shadow, c ? 0 : .22 * S.soft), al * (1 - .30 * S.soft)] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
 }
 let lineVAO;
 const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: (m.bump ?? .62) * (1 - .45 * S.soft), soft: S.soft, morph: it.part.live ? 1 : 0, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
