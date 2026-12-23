@@ -64,7 +64,10 @@ function* buildMesh(part) {
   return { vs: new Float32Array(vs), idx: new Uint32Array(idx), pos, nor };
 }
 function refresh(p) { // 움직이는 부품: live()로 모든 점과 법선을 다시 셈해 올린다. 붓자국은 처음 모양에 칠한 것이 그대로 따라온다
-  const m = p.mesh, vs = m.vs; for (let i = 0; i < m.pos.length; i++) { const k = i * 12, f = frame(p.live, [vs[k + 6], vs[k + 7], vs[k + 8]]); m.pos[i] = f.p; m.nor[i] = f.n; vs.set(f.p, k); vs.set(f.n, k + 3); }
+  const m = p.mesh, vs = m.vs, B = m.base, h = .01; for (let i = 0; i < m.pos.length; i++) {
+    const k = i * 12; let f; if (p.warp) { const a = [B[k], B[k + 1], B[k + 2]], n = [B[k + 3], B[k + 4], B[k + 5]], e = V.norm(Math.abs(n[1]) < .9 ? V.cross(Y, n) : V.cross(X, n)), g = V.cross(n, e), q = p.warp(a); f = { p: q, n: V.norm(V.cross(V.sub(p.warp(V.mad(a, e, h)), q), V.sub(p.warp(V.mad(a, g, h)), q))) }; } // 처음 모양을 휘기만 할 때는 이쪽이 훨씬 싸다
+    else f = frame(p.live, [vs[k + 6], vs[k + 7], vs[k + 8]]);
+    m.pos[i] = f.p; m.nor[i] = f.n; vs.set(f.p, k); vs.set(f.n, k + 3); }
   gl.bindBuffer(gl.ARRAY_BUFFER, p.cuts.all.vao.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, vs);
 }
 

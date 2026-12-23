@@ -115,11 +115,11 @@ function render() {
 // 물감 알갱이: 눈, 비, 김, 물방울. 하나하나가 짧은 붓 터치다. [위치3, 길이, 너비, 각도, 색3, 진하기, 씨앗]
 const dabVS = `layout(location=0)in vec3 p;layout(location=1)in vec4 q;layout(location=2)in vec4 c;layout(location=3)in vec2 k;uniform mat4 VP;out vec2 uv;out vec4 vc;out float sd;
 void main(){float a=q.z;vec2 v=vec2(k.x*q.x,k.y*q.y);vec4 w=VP*vec4(p,1);w.xy+=vec2(VP[0][0]*(v.x*cos(a)-v.y*sin(a)),VP[1][1]*(v.x*sin(a)+v.y*cos(a)));uv=k;vc=c;sd=q.w;gl_Position=w;}`;
-const dabFS = NOISE + `in vec2 uv;in vec4 vc;in float sd;uniform float paint;out vec4 o;void main(){float h=n2(vec2(uv.y*3.+sd*9.,uv.x*1.3+sd*5.));float r=length(uv);r+=(h-.5)*.9*paint*smoothstep(.1,.8,r);float a=smoothstep(1.,mix(.25,.62,paint),r)*vc.a;if(a<.003)discard;o=vec4(vc.rgb*(1.+(h-.5)*.16*paint),a);}`;
+const dabFS = NOISE + `in vec2 uv;in vec4 vc;in float sd;uniform float paint;out vec4 o;void main(){float h=n2(vec2(uv.y*3.+sd*9.,uv.x*1.3+sd*5.));float r=length(uv);if(sd>=0.)r+=(h-.5)*.9*paint*smoothstep(.1,.8,r);float a=smoothstep(1.,mix(.25,.62,paint),r)*vc.a;if(a<.003)discard;o=vec4(vc.rgb*(1.+(h-.5)*.16*paint),a);}`;
 let dabV, dabA = new Float32Array(900 * 6 * 13);
 function dabs(list, add) { // list: {p, l, w, a, c, o, s}. 뒤에서 앞으로 그린다
   if (!list.length) return; dabV ||= vao(dabA.byteLength, [3, 4, 4, 2], null, gl.DYNAMIC_DRAW); P.dab ||= program(dabVS, dabFS); let n = 0; list.sort((a, b) => a.p[2] - b.p[2]);
-  for (const d of list) { if (n > 899) break; const h = [...d.p, d.l, d.w, d.a || 0, d.s || 0, ...d.c, d.o]; [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach((k, i) => { const at = (n * 6 + i) * 13; dabA.set(h, at); dabA[at + 11] = k[0]; dabA[at + 12] = k[1]; }); n++; }
+  for (const d of list) { if (n > 899) break; const h = [...d.p, d.l, d.w, d.a || 0, d.s ?? 0, ...d.c, d.o]; [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].forEach((k, i) => { const at = (n * 6 + i) * 13; dabA.set(h, at); dabA[at + 11] = k[0]; dabA[at + 12] = k[1]; }); n++; }
   gl.bindBuffer(gl.ARRAY_BUFFER, dabV.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dabA, 0, n * 78); gl.blendFunc(gl.SRC_ALPHA, add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); P.dab({ VP: cam.VP, paint: S.paint }); gl.bindVertexArray(dabV.a); gl.drawArrays(gl.TRIANGLES, 0, n * 6); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 }
 // 유리: 뒷면, 지금까지 그린 장면을 굴절시킨 앞면, 선 순서로 그린다
