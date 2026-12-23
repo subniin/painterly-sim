@@ -256,7 +256,7 @@ OBJ.jar = (() => {
     layers: [{ w: .34, l: 1.1, cover: 2.6, amp: .42, freq: 1.8, turn: .12, sway: .25, dry: .2, h: .3 }, { w: .12, l: .8, cover: .8, amp: .4, freq: 2, turn: .12, sway: .2, dry: .6, h: .6 }],
   };
   const lid = {
-    grid: 40, res: 1024, gloss: .9, map: d => { const q = cyl(d, 5), th = Math.atan2(q[0], q[2]), r = .635 * (1 + .012 * Math.cos(th * 34) * sstep(.8, 1, Math.hypot(q[0], q[2])) * (1 - Math.abs(q[1]))); return [q[0] * r, q[1] * .13 + 1.09, q[2] * r]; }, flow: (p, n) => Math.abs(n[1]) > .6 ? X : V.cross(Y, p),
+    grid: 40, res: 1024, gloss: .9, map: d => { const q = cyl(d, 5), th = Math.atan2(q[0], q[2]), r = .635 * (1 + .003 * Math.cos(th * 34) * sstep(.8, 1, Math.hypot(q[0], q[2])) * (1 - Math.abs(q[1]))); return [q[0] * r, q[1] * .13 + 1.09, q[2] * r]; }, flow: (p, n) => Math.abs(n[1]) > .6 ? X : V.cross(Y, p),
     color: (p, n, d, R = () => .5) => { const s = Math.abs(n[1]) > .6 && Math.hypot(p[0], p[2]) < .46; return V.mix(s ? [.90, .84, .70] : [.70, .20, .20], s ? [.94, .72, .52] : [.86, .34, .24], noise(p, 4, 2) * .6 + R() * .4); },
     layers: [{ w: .2, l: .5, cover: 3, amp: .3, turn: .3, sway: .5, dry: .2 }, { w: .07, l: .35, cover: .9, amp: .35, turn: .3, dry: .6, h: .7, val: .24 }],
   };
