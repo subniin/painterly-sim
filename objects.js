@@ -72,7 +72,7 @@ OBJ.lemon = (() => {
   let cut = 0, vel = 0, on = false;
   return {
     name: '레몬', bg: '#7f9db8', light: '#fff1d0', dist: 6.5, parts: { body, cutFace }, spin: .35,
-    mat: { shadow: [.62, .47, .30], deep: [.40, .30, .30], bounce: [.50, .62, .98], line: [.30, .20, .10], line2: [1, .93, .45] },
+    mat: { shadow: [.68, .58, .30], deep: [.44, .38, .26], bounce: [.50, .62, .98], line: [.30, .20, .10], line2: [1, .93, .45] },
     start: Q.mul(Q.axis(X, .22), Q.axis(Y, .5)),
     get act() { return on ? '레몬 붙이기' : '레몬 자르기'; }, react() { on = !on; vel += on ? 1.5 : 0; }, reset() { on = false; cut = vel = 0; },
     step(dt) { vel += ((on ? 1 : 0) - cut) * 70 * dt - vel * 11 * dt; cut = Math.max(0, cut + vel * dt); },
@@ -163,7 +163,7 @@ void main(){float d=vd.z>.25?texture(mask,vd.xy/vd.z*.5+.5).r:1.;if(vd.z>.25&&ma
  Surf s=surf(wp,vn,vd,vc);vec3 c=shade(s,1.)*mix(1.,.55+.45*smoothstep(.02,.34,d+(s.r-.5)*.1*paint),glow*paint); // 빛나는 구멍 둘레는 어둡게 눌러 대비를 준다
  float e=d+(s.h-.5)*.05*paint+(s.r-.5)*.03*paint; // 새긴 가장자리의 밝은 속살과 새어 나오는 빛
  c=mix(c,mix(s.a,vec3(1.,.62,.28),.7)*mix(.62,.92,glow),(1.-smoothstep(.008,.014,e))*.9);
- float lk=mix(exp(-d*13.),smoothstep(.080,.066,e)*.22+smoothstep(.042,.032,e)*.16,paint);c+=vec3(1.,.42,.06)*lk*glow*.55*mix(1.,s.a.r,.5);
+ float lk=mix(exp(-d*13.),mix(smoothstep(.080,.066,e)*.22+smoothstep(.042,.032,e)*.16,exp(-e*22.)*.42,soft*.8),paint);c+=vec3(1.,.42,.06)*lk*glow*.55*mix(1.,s.a.r,.5);
  c+=vec3(.55,.13,.01)*glow*.16*smoothstep(.5,.2,dot(s.N,L));
  o=vec4(c,a);}`],
       lamp: [sceneVS, PAINT + `in vec3 wp,vn,vd,vc,op;uniform float glow,flip;out vec4 o;
@@ -202,26 +202,26 @@ OBJ.candle = (() => {
   const wickP = t => [.05 * t * t, H0 - .16 + .30 * t, .02 * t];
   const wick = { grid: 10, res: 256, sizeK: .3, gloss: .1, flow: () => Y, map: d => { const q = cyl(d, 5), t = (q[1] + 1) / 2, c = wickP(t); return [c[0] + q[0] * .026, c[1], c[2] + q[2] * .026]; }, color: p => V.mix([.22, .15, .16], [.12, .08, .10], .5), layers: [{ w: .2, l: .4, cover: 2 }] };
   // 불꽃: 심지에서 위로 흘러가는 마디들. 아래 마디의 흔들림이 위로 옮겨 가고, 바람은 위쪽을 더 민다
-  const N = 26, off = Array.from({ length: N }, () => [0, 0, 0]), pts = Array.from({ length: N }, () => [0, 0, 0]);
-  let on = true, lit = 1, smoke = 0, wind = [0, 0], base = [0, 0, 0], grp = { p: [0, -.62, 0], s: 1 }, ribbonV, data = new Float32Array(N * 2 * 5);
+  const N = 36, off = Array.from({ length: N }, () => [0, 0, 0]), pts = Array.from({ length: N }, () => [0, 0, 0]);
+  let on = true, lit = 1, smoke = 0, wind = [0, 0], base = [0, 0, 0], grp = { p: [0, -1.06, 0], s: 1 }, ribbonV, data = new Float32Array(N * 2 * 5);
   const place = q => { base = V.add(grp.p, Q.rot(q, wickP(.93))); };
   const sim = dt => {
-    const rate = N * 1.9; for (let i = N - 1; i > 0; i--) { const u = i / N, k = Math.min(1, rate * dt), w = 1.1 * u; for (const j of [0, 2]) off[i][j] += (off[i - 1][j] - off[i][j]) * k + (j ? 0 : wind[0] * w * dt); off[i][1] += -off[i][1] * Math.min(1, dt * 5) + wind[1] * w * dt; }
-    const t = S.t, a = .11; off[0] = [base[0] + 0, 0, base[2]]; for (const i of [2, 3, 4]) { off[i][0] += Math.cos(t * 7.3 + Math.sin(t * 2.3)) * a * dt * 9; off[i][2] += Math.sin(t * 6.1) * a * dt * 6; }
-    const L = 1.5 / (N - 1), h = Math.max(lit, smoke > .01 ? .9 : 0); pts[0] = base; for (let i = 1; i < N; i++) { const s = [off[i][0] - off[i - 1][0], L, off[i][2] - off[i - 1][2]]; s[1] += clamp(off[i][1] * .12, -.03, .03); pts[i] = V.mad(pts[i - 1], V.norm(s), L * h); }
+    const rate = N * 1.35; for (let i = N - 1; i > 0; i--) { const u = i / N, k = Math.min(1, rate * dt), w = 1.1 * u; for (const j of [0, 2]) off[i][j] += (off[i - 1][j] - off[i][j]) * k + (j ? 0 : wind[0] * w * dt); off[i][1] += -off[i][1] * Math.min(1, dt * 5) + wind[1] * w * dt; }
+    const t = S.t, a = .24; off[0] = [base[0] + 0, 0, base[2]]; for (const i of [2, 3, 4]) { off[i][0] += Math.cos(t * 5.2 + Math.sin(t * 1.9) * 1.4) * a * dt * 9; off[i][2] += Math.sin(t * 6.1) * a * dt * 6; }
+    const L = 2.35 / (N - 1), h = Math.max(lit, smoke > .01 ? .9 : 0); pts[0] = base; for (let i = 1; i < N; i++) { const s = [off[i][0] - off[i - 1][0], L, off[i][2] - off[i - 1][2]]; s[1] += clamp(off[i][1] * .12, -.03, .03); pts[i] = V.mad(pts[i - 1], V.norm(s), L * h); }
   };
   return {
-    name: '촛불', bg: '#43293f', light: '#c9c4e6', dist: 7.4, parts: { body, dish, wick }, spin: .28, start: Q.mul(Q.axis(X, .30), Q.axis(Y, .3)), lean: () => [0, Math.cos(.3), Math.sin(.3)],
+    name: '촛불', bg: '#3a2438', light: '#c9c4e6', dist: 8.6, parts: { body, dish, wick }, spin: .28, start: Q.mul(Q.axis(X, .30), Q.axis(Y, .3)), lean: () => [0, Math.cos(.3), Math.sin(.3)],
     mat: { shadow: [.66, .56, .74], deep: [.42, .34, .56], bounce: [.62, .40, .66], line: [.16, .08, .16], line2: [1, .84, .62], spec: .5 },
     get act() { return on ? '촛불 끄기' : '촛불 켜기'; }, react() { on = !on; if (!on) smoke = 1; }, reset() { on = true; lit = 1; smoke = 0; wind = [0, 0]; place(S.q); for (const o of off) { o[0] = base[0]; o[1] = 0; o[2] = base[2]; } },
     hover(x, y, dx, dy) { const c = proj(pts[N >> 1]), r = Math.hypot(x - c[0], y - c[1]) / innerHeight, k = Math.exp(-r * r * 9) * 70 / innerHeight; wind[0] = clamp(wind[0] + dx * k, -7, 7); wind[1] = clamp(wind[1] - dy * k, -5, 5); },
     step(dt) { lit += ((on ? 1 : 0) - lit) * Math.min(1, dt * (on ? 4 : 9)); if (on) smoke = Math.max(0, smoke - dt * 2); else smoke = Math.max(0, smoke - dt * .33); const f = Math.exp(-dt * 3.2); wind[0] *= f; wind[1] *= f; place(S.q); for (let k = 0; k < 2; k++) sim(dt / 2); },
-    glow: () => ({ p: pts[8], c: [1, .42, .10], r: .50, k: lit * (.42 + .1 * noise([S.t * 5, 1, 1])) }),
-    items(q) { const u = { fire: V.add(pts[7], [0, .05, .12]), lit: lit * (.9 + .15 * noise([S.t * 6, 0, 0])) }; return [{ part: body, ...grp, q, prog: 'wax', u: { ...u, sss: 1 } }, { part: dish, ...grp, q, prog: 'wax', u: { ...u, sss: 0 }, mat: { spec: 1.3, shadow: [.50, .48, .62] } }, { part: wick, ...grp, q, prog: 'wax', u: { ...u, sss: .15 }, noLine: 1 }]; },
+    glow: () => ({ p: pts[12], c: [1, .30, .10], r: .52, k: lit * (.25 + .1 * noise([S.t * 5, 1, 1])) }),
+    items(q) { const u = { fire: V.add(pts[6], [0, .05, .12]), lit: lit * (.9 + .15 * noise([S.t * 6, 0, 0])) }; return [{ part: body, ...grp, q, prog: 'wax', u: { ...u, sss: 1 } }, { part: dish, ...grp, q, prog: 'wax', u: { ...u, sss: 0 }, mat: { spec: 1.3, shadow: [.50, .48, .62] } }, { part: wick, ...grp, q, prog: 'wax', u: { ...u, sss: .15 }, noLine: 1 }]; },
     base: () => base,
     late() {
       if (lit < .01 && smoke < .01) return; ribbonV ||= vao(data.byteLength, [3, 2], null, gl.DYNAMIC_DRAW); const w = .46;
-      for (let i = 0; i < N; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)], s = V.norm(V.cross(V.sub(b, a), V.sub(cam.eye, pts[i]))), k = i * 10; for (const e of [0, 1]) data.set([...V.mad(i ? pts[i] : V.add(pts[0], [0, -.10, 0]), s, (e * 2 - 1) * w), i / (N - 1), e * 2 - 1], k + e * 5); }
+      for (let i = 0; i < N; i++) { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(N - 1, i + 1)], s = V.norm(V.mix(V.norm(V.cross(V.sub(b, a), V.sub(cam.eye, pts[i]))), X, .65 * (1 - i / N))), k = i * 10; for (const e of [0, 1]) data.set([...V.mad(i ? pts[i] : V.add(pts[0], [0, -.10, 0]), s, (e * 2 - 1) * w), i / (N - 1), e * 2 - 1], k + e * 5); }
       gl.bindBuffer(gl.ARRAY_BUFFER, ribbonV.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       P.flame({ VP: cam.VP, t: S.t % 600, lit, smoke, paint: S.paint, stroke: S.stroke, line: S.line }); gl.bindVertexArray(ribbonV.a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, N * 2);
     },
@@ -233,14 +233,14 @@ void main(){Surf s=surf(wp,vn,vd,vc);vec3 c=shade(s,1.)*mix(.86,.62,lit);vec3 F=
  float th=smoothstep(.05,.95,op.y+(s.h-.5)*.35*paint+(s.r-.5)*.4*paint);float tq=mix(th,smoothstep(.15,.22,th)*.3+smoothstep(.45,.52,th)*.32+smoothstep(.78,.86,th)*.38,paint);
  c=mix(c,vec3(1.08,.50,.20)*s.a+vec3(.12,.05,0.)*tq,tq*sss*lit*.72);o=vec4(c,1);}`],
       flame: [`layout(location=0)in vec3 p;layout(location=1)in vec2 q;uniform mat4 VP;out vec2 uv;void main(){uv=q;gl_Position=VP*vec4(p,1);}`, NOISE + `in vec2 uv;uniform float t,lit,smoke,paint,stroke,line;out vec4 o;
-void main(){float u=uv.x,v=uv.y;float b=n2(vec2(u*5.5-t*3.1,3.));
- float w=(.115+.24*exp(-pow((u-.13)/.13,2.))+.13*exp(-pow((u-.36)/.2,2.)))*smoothstep(-.03,.10,u)*pow(max(1.-u,0.),.55)*(.74+.55*b);
+void main(){float u=uv.x,v=uv.y;float b=n2(vec2(u*7.5-t*3.6,3.));
+ float w=(.190+.15*exp(-pow((u-.09)/.075,2.))+.05*exp(-pow((u-.34)/.16,2.)))*smoothstep(-.02,.06,u)*pow(max(1.-u,0.),.42)*(.46+1.02*b); // 위로 옮겨 가는 잘록함
  float hair=n2(vec2(v*13.,u*3.2-t*3.4))*.6+n2(vec2(v*29.+3.,u*6.-t*5.))*.4;float k=paint*min(stroke,1.3);
  float x=abs(v)/max(w,.004);x+=((hair-.5)*.75+(n2(vec2(v*4.+7.,u*7.-t*4.2))-.5)*.5)*k*(.35+u);x+=smoothstep(.55,1.,u)*(n2(vec2(1.,u*7.-t*5.))-.25)*1.9;
  float aa=mix(.30,.07,paint);float A=smoothstep(1.+aa,1.-aa,x)*lit;
- float y=x+u*.42;vec3 c=mix(vec3(1.34,1.16,.72),vec3(1.30,.80,.22),smoothstep(.40-aa,.40+aa,y));c=mix(c,vec3(1.18,.40,.08),smoothstep(.70-aa,.70+aa,y));c=mix(c,vec3(.86,.14,.09),smoothstep(1.02-aa,1.02+aa,y));
- c=mix(c,vec3(.30,.34,.86),smoothstep(.10,.02,u+(hair-.5)*.05)*.75);
- vec4 f=vec4(c*A,A);float g=exp(-pow(abs(v)/(.20+w*.7),2.)*1.1)*smoothstep(1.,.5,u)*smoothstep(0.,.12,u)*smoothstep(1.,.75,abs(v))*lit;f.rgb+=vec3(.95,.22,.05)*g*.30*(1.-A)*(1.+(hair-.5)*.8*k);
+ float y=x+u*.50;vec3 c=mix(vec3(1.36,1.08,.74),vec3(1.32,.60,.34),smoothstep(.30-aa,.30+aa,y));c=mix(c,vec3(1.20,.26,.12),smoothstep(.66-aa,.66+aa,y));c=mix(c,vec3(.80,.07,.07),smoothstep(1.04-aa,1.04+aa,y));
+ c=mix(c,vec3(.30,.34,.86),smoothstep(.065,.012,u+(hair-.5)*.04)*.7);
+ vec4 f=vec4(c*A,A);float g=exp(-pow(abs(v)/(.20+w*.7),2.)*1.1)*smoothstep(1.,.5,u)*smoothstep(0.,.12,u)*smoothstep(1.,.75,abs(v))*lit;f.rgb+=vec3(.95,.12,.04)*g*.42*(1.-A)*(1.+(hair-.5)*.8*k);
  float sw=.05+.20*u,sx=abs(v+(n2(vec2(u*4.-t*1.6,1.))-.5)*.25*u)/sw+(hair-.5)*1.1;float sa=smoothstep(1.1,.7,sx)*smoothstep(1.,.45,u)*smoothstep(0.,.35,smoke)*smoothstep(1.-smoke-.35,1.-smoke+.1,u+.2)*.5*(1.-lit);
  o=f+vec4(vec3(.62,.56,.66)*sa,sa);}`],
     },

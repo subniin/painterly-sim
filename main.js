@@ -1,6 +1,6 @@
 'use strict';
 const $ = i => document.getElementById(i);
-const S = { obj: 'lemon', paint: 1, size: 1, stroke: 1, line: 1, light: '#ffffff', bg: '#888888', zoom: 1, L: V.norm([-.62, .72, .62]), q: I4, w: [0, 0, 0], idle: 9, t: 0, hold: false };
+const S = { obj: 'lemon', paint: 1, soft: 1, size: 1, stroke: 1, line: 1, light: '#ffffff', bg: '#888888', zoom: 1, L: V.norm([-.62, .72, .62]), q: I4, w: [0, 0, 0], idle: 9, t: 0, hold: false };
 let W = 1, H = 1, FB = {}, P = {}, bgTex, quad;
 
 const matFS = PAINT + `in vec3 wp,vn,vd,vc,op;out vec4 o;void main(){Surf s=surf(wp,vn,vd,vc);o=vec4(shade(s,1.),1);}`;
@@ -12,15 +12,29 @@ void main(){vec4 w=M*vec4(p,1);vec3 N=normalize(mat3(M)*n);vec4 a=VP*w,b=VP*(w+v
  al=on*min(line*1.6,1.);e=s;op=p;a.xy+=q*(off+s*(wd+.7))/res*2.*a.w;a.z-=.004*a.w;gl_Position=a;}`;
 const lineFS = NOISE + `in float e,al;in vec3 op;uniform vec4 col;out vec4 o;void main(){float g=n3(op*90.);o=vec4(col.rgb,col.a*al*smoothstep(1.,.45,abs(e))*(.74+.3*g));}`;
 const fsVS = `out vec2 uv;void main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
-const bgFS = NOISE + `in vec2 uv;uniform sampler2D T0,T2;uniform vec3 bgC,L,lightCol;uniform vec2 res;uniform vec3 gc;uniform vec4 gp;uniform float paint,stroke;out vec4 o;
+const bgFS = NOISE + `in vec2 uv;uniform sampler2D T0,T2;uniform vec3 bgC,L,lightCol;uniform vec2 res;uniform vec3 gc;uniform vec4 gp;uniform float paint,stroke,soft;out vec4 o;
 void main(){vec2 a=vec2(res.x/res.y,1.)/max(res.x/res.y,16./9.)*vec2(1.,16./9.);vec2 t=(uv-.5)*vec2(a.x,a.y)+.5;
- vec4 c=texture(T0,t);float h=texture(T2,t).r;vec2 e=1.5/vec2(textureSize(T2,0));float dx=texture(T2,t+vec2(e.x,0)).r-h,dy=texture(T2,t+vec2(0,e.y)).r-h;
+ vec4 c=mix(texture(T0,t),texture(T0,t,4.2),soft*.55);float h=texture(T2,t).r;vec2 e=1.5/vec2(textureSize(T2,0));float dx=texture(T2,t+vec2(e.x,0)).r-h,dy=texture(T2,t+vec2(0,e.y)).r-h;
  vec2 q=(uv-.5)*vec2(res.x/res.y,1.);float glow=dot(q,L.xy)*.30-dot(q,q)*.34;
  float v=(c.r-.5)*.55*stroke+glow+.04;vec3 dk=bgC*bgC*vec3(.55,.52,.72),lt=mix(bgC,vec3(1),.42)*mix(vec3(1),lightCol,.5);
- vec3 p=v<0.?mix(bgC,dk,min(-v*2.1,1.)):mix(bgC,lt,min(v*1.7,1.));p*=1.+(c.g-.5)*.28*stroke*vec3(1,.1,-1);p+=dot(vec2(dx,dy),L.xy)*-.16*stroke;
+ vec3 p=v<0.?mix(bgC,dk,min(-v*2.1,1.)):mix(bgC,lt,min(v*1.7,1.));p*=1.+(c.g-.5)*.28*stroke*vec3(1,.1,-1);p+=dot(vec2(dx,dy),L.xy)*-.16*stroke*(1.-soft*.6);
  float gd=length((uv-gp.xy)*vec2(res.x/res.y,1.))/gp.z,gs=gd+(.5-c.r)*.9*paint*stroke,gw=mix(exp(-gd*gd*1.6),smoothstep(1.25,1.0,gs)*.18+smoothstep(.85,.62,gs)*.26+smoothstep(.5,.3,gs)*.34,paint)*gp.w;
- vec3 q0=mix(bgC*(1.+glow*.5),p,paint);o=vec4(q0+gc*gw*(.35+q0*1.3),1);}`;
-const blurFS = `in vec2 uv;uniform sampler2D T0;uniform vec2 dir;uniform float cut;out vec4 o;void main(){vec3 c=vec3(0);float w=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);vec3 x=texture(T0,uv+dir*float(i)).rgb;c+=g*(cut>0.?max(x-cut,0.):x);w+=g;}o=vec4(c/w,1);}`;
+ vec3 q0=mix(bgC*(1.+glow*.5),p,paint);o=vec4(q0+gc*gw*(.35+q0*1.3),0);}`;
+// 부드러움: 붓결 방향을 찾아(tensor) 그 방향으로 길쭉하게 색을 뭉치는 비등방 Kuwahara. 배경은 빼고 물체 둘레에만 쓴다
+const tensorFS = `in vec2 uv;uniform sampler2D T0;uniform vec2 e;out vec4 o;vec3 s(float x,float y){return min(texture(T0,uv+vec2(x,y)*e).rgb,1.4);}
+void main(){vec3 a=s(-1.,-1.),b=s(0.,-1.),c=s(1.,-1.),d=s(-1.,0.),f=s(1.,0.),g=s(-1.,1.),h=s(0.,1.),i=s(1.,1.);vec3 x=(c+i-a-g+2.*(f-d))*.25,y=(g+i-a-c+2.*(h-b))*.25;o=vec4(dot(x,x),dot(x,y),dot(y,y),texture(T0,uv).a);}`;
+const kuwaFS = `in vec2 uv;uniform sampler2D T0,T1;uniform vec2 e;uniform float soft;out vec4 o;
+void main(){vec4 t=texture(T1,uv);vec4 src=texture(T0,uv);if(t.w<.004||soft<.01){o=src;return;}
+ float q=sqrt((t.x-t.z)*(t.x-t.z)+4.*t.y*t.y),l1=.5*(t.x+t.z+q),l2=.5*(t.x+t.z-q);vec2 d=vec2(l1-t.x,-t.y);d=dot(d,d)>1e-10?normalize(d):vec2(0,1);float A=l1+l2>1e-7?(l1-l2)/(l1+l2):0.;
+ float r=4.,a=r*(1.+A*.9),b=r/(1.+A*.9);mat2 SR=mat2(.5/a,0,0,.5/b)*mat2(d.x,-d.y,d.y,d.x);int X=int(sqrt(a*a*d.x*d.x+b*b*d.y*d.y)),Y=int(sqrt(a*a*d.y*d.y+b*b*d.x*d.x));
+ vec4 m[8];vec3 v2[8];for(int k=0;k<8;k++){m[k]=vec4(0);v2[k]=vec3(0);}
+ for(int j=-Y;j<=Y;j++)for(int i=-X;i<=X;i++){vec2 v=SR*vec2(i,j);if(dot(v,v)>.25)continue;vec3 c=texture(T0,uv+vec2(i,j)*e).rgb;v*=2.;float w[8];float z=.84,n=.58,sum=0.,vx=z-n*v.x*v.x,vy=z-n*v.y*v.y,p;vx=.33-3.77*v.x*v.x;vy=.33-3.77*v.y*v.y;
+  p=max(0.,v.y+vx);sum+=w[0]=p*p;p=max(0.,-v.x+vy);sum+=w[2]=p*p;p=max(0.,-v.y+vx);sum+=w[4]=p*p;p=max(0.,v.x+vy);sum+=w[6]=p*p;
+  v=.70710678*vec2(v.x-v.y,v.x+v.y);vx=.33-3.77*v.x*v.x;vy=.33-3.77*v.y*v.y;p=max(0.,v.y+vx);sum+=w[1]=p*p;p=max(0.,-v.x+vy);sum+=w[3]=p*p;p=max(0.,-v.y+vx);sum+=w[5]=p*p;p=max(0.,v.x+vy);sum+=w[7]=p*p;
+  float g=exp(-3.125*dot(v,v))/max(sum,1e-5);for(int k=0;k<8;k++){float u=w[k]*g;m[k]+=vec4(c*u,u);v2[k]+=c*c*u;}}
+ vec4 r4=vec4(0);for(int k=0;k<8;k++){if(m[k].w<=1e-6)continue;vec3 c=m[k].rgb/m[k].w,s=abs(v2[k]/m[k].w-c*c);float w=1./(1.+pow(900.*(s.r+s.g+s.b),3.5));r4+=vec4(c*w,w);}
+ o=vec4(r4.w>0.?mix(src.rgb,r4.rgb/r4.w,min(soft*1.1,1.)):src.rgb,src.a);}`;
+const blurFS = `in vec2 uv;uniform sampler2D T0;uniform vec2 dir;uniform float cut;out vec4 o;void main(){vec3 c=vec3(0);float w=0.,a=0.;for(int i=-6;i<=6;i++){float g=exp(-float(i*i)/14.);vec4 x=texture(T0,uv+dir*float(i));a+=g*x.a;c+=g*(cut>0.?max(x.rgb-cut,0.):x.rgb);w+=g;}o=vec4(c/w,a/w);}`;
 const postFS = `in vec2 uv;uniform sampler2D T0,T1,T2;uniform vec2 res;uniform float paint;out vec4 o;void main(){vec2 e=1./res;vec3 c=texture(T0,uv).rgb;
  vec3 n=(texture(T0,uv+vec2(e.x,0)).rgb+texture(T0,uv-vec2(e.x,0)).rgb+texture(T0,uv+vec2(0,e.y)).rgb+texture(T0,uv-vec2(0,e.y)).rgb)*.25;c=max(c+clamp(c-n,-.12,.12)*.45*paint,0.);
  c+=texture(T1,uv).rgb*.9+texture(T2,uv).rgb*1.1;c=mix(c,1.-exp(-(c-.86)*1.4)*.14,step(.86,c));o=vec4(c,1);}`;
@@ -32,7 +46,7 @@ function resize() {
   const f = gl.createFramebuffer(), c = gl.createRenderbuffer(), d = gl.createRenderbuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
   gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA16F, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c);
   gl.bindRenderbuffer(gl.RENDERBUFFER, d); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.DEPTH_COMPONENT24, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, d);
-  FB = { ms: { f, free() { gl.deleteFramebuffer(f); gl.deleteRenderbuffer(c); gl.deleteRenderbuffer(d); } }, main: target(W, H) }; for (const [n, q] of [['a', 4], ['a2', 4], ['b', 16], ['b2', 16]]) FB[n] = target(Math.ceil(W / q), Math.ceil(H / q));
+  FB = { ms: { f, free() { gl.deleteFramebuffer(f); gl.deleteRenderbuffer(c); gl.deleteRenderbuffer(d); } }, main: target(W, H), kuwa: target(W, H) }; for (const [n, q] of [['t', 2], ['t2', 2], ['a', 4], ['a2', 4], ['b', 16], ['b2', 16]]) FB[n] = target(Math.ceil(W / q), Math.ceil(H / q));
 }
 function makeBg() { // 배경 붓질. 색은 그릴 때 입히고 여기에는 밝기와 색 치우침만 칠한다
   bgTex?.forEach(t => gl.deleteTexture(t)); const R = rng(41), out = [], idx = [];
@@ -60,17 +74,17 @@ function drawLines(it, M) {
   if (S.line < .01 || S.paint < .01 || it.noLine) return;
   const eye = V.mul(Q.rot(Q.conj(it.q), V.sub(cam.eye, it.p)), 1 / it.s), n = outline(it.part, it.cut || 'all', eye); if (!n) return;
   gl.bindBuffer(gl.ARRAY_BUFFER, lineVAO.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineBuf, 0, n); const m = { ...cur().mat, ...it.mat };
-  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w, cut, f, sd], line: S.line * S.paint, col: [...(c ? m.line2 : m.line), al] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
+  for (const [w, cut, f, sd, c, al] of LINES) { P.line({ VP: cam.VP, M, res: [W, H], k: [w * (1 - .34 * S.soft), cut + .09 * S.soft, f, sd], line: S.line * S.paint, col: [...V.mix(c ? m.line2 : m.line, c ? [1, 1, 1] : m.shadow, c ? 0 : .22 * S.soft), al * (1 - .30 * S.soft)] }); gl.bindVertexArray(lineVAO.a); gl.drawArrays(gl.TRIANGLES, 0, n / 7); if (it.edges) { gl.bindVertexArray(it.edges.a); gl.drawArrays(gl.TRIANGLES, 0, it.edges.n); } }
 }
 let lineVAO;
-const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: m.bump ?? .62, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
+const common = it => { const m = { ...cur().mat, ...it.mat }, T = (it.tex || it.part).tex; return { VP: cam.VP, M: it.M, eye: cam.eye, L: S.L, lightCol: hex(S.light), bgC: hex(S.bg), shadowT: m.shadow, deepT: m.deep, bounceC: m.bounce, spec: m.spec ?? 1, bump: (m.bump ?? .62) * (1 - .45 * S.soft), soft: S.soft, paint: S.paint, stroke: S.stroke, T0: T?.[0], T1: T?.[1], T2: T?.[2] }; };
 const mesh = it => { const c = it.part.cuts[it.cut || 'all']; gl.bindVertexArray(c.vao.a); gl.drawElements(gl.TRIANGLES, c.vao.n, gl.UNSIGNED_INT, 0); };
 function resolve() { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.ms.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, FB.main.f); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms.f); }
 function render() {
   resize(); camera(); const o = cur(), items = o.items(S.q);
   gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms.f); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   const g = o.glow?.() || { p: [0, 0, 0], c: [0, 0, 0], r: 1, k: 0 }, gp = proj(g.p);
-  P.bg({ gc: g.c, gp: [gp[0] / innerWidth, 1 - gp[1] / innerHeight, g.r * S.zoom, g.k], T0: bgTex[0], T2: bgTex[2], bgC: hex(S.bg), L: S.L, lightCol: hex(S.light), res: [W, H], paint: S.paint, stroke: S.stroke }); full();
+  P.bg({ gc: g.c, gp: [gp[0] / innerWidth, 1 - gp[1] / innerHeight, g.r * S.zoom, g.k], T0: bgTex[0], T2: bgTex[2], bgC: hex(S.bg), L: S.L, lightCol: hex(S.light), res: [W, H], paint: S.paint, stroke: S.stroke, soft: S.soft }); full();
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
   for (const it of items) { it.s ??= 1; it.M = model(it.p, it.q, it.s); if (it.late) continue; if (it.flip === 1) gl.cullFace(gl.FRONT); if (it.flip === 2) gl.disable(gl.CULL_FACE); if (it.a2c) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); P[it.prog || 'mat']({ ...common(it), flip: it.flip || 0, ...it.u }); mesh(it); gl.cullFace(gl.BACK); gl.enable(gl.CULL_FACE); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
   gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -78,8 +92,10 @@ function render() {
   o.late?.(items);
   gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); resolve();
   const pass = (to, T0, dir, cut = 0) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, to.w, to.h); P.blur({ T0, dir, cut }); full(); }, { a, a2, b, b2, main } = FB;
+  const draw = (to, prog, u) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, to.w, to.h); P[prog](u); full(); }, { t, t2, kuwa } = FB, sf = S.soft * S.paint, px = Math.max(1, H / 1080); let img = main.t;
+  if (sf > .01) { draw(t, 'tensor', { T0: main.t, e: [px / W, px / H] }); pass(t2, t.t, [.5 / t.w, 0]); pass(t, t2.t, [0, .5 / t.h]); draw(kuwa, 'kuwa', { T0: main.t, T1: t.t, e: [px / W, px / H], soft: sf }); img = kuwa.t; }
   pass(a, main.t, [1.5 / a.w, 0], 1.12); pass(a2, a.t, [0, 1.2 / a.h]); pass(b, a2.t, [1.2 / b.w, 0]); pass(b2, b.t, [0, 1.2 / b.h]);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); P.post({ T0: main.t, T1: a2.t, T2: b2.t, res: [W, H], paint: S.paint }); full();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); P.post({ T0: img, T1: a2.t, T2: b2.t, res: [W, H], paint: S.paint * (1 - .5 * S.soft) }); full();
 }
 
 // ───────── 움직임 ─────────
@@ -113,15 +129,15 @@ function react() { cur().react(); sync(); }
 
 // ───────── 조절판 ─────────
 const objB = {};
-function sync() { for (const k of ['paint', 'size', 'stroke', 'line', 'light', 'bg']) $(k).value = S[k]; for (const k in objB) objB[k].setAttribute('aria-pressed', k === S.obj); $('act').textContent = cur().act; }
+function sync() { for (const k of ['paint', 'soft', 'size', 'stroke', 'line', 'light', 'bg']) $(k).value = S[k]; for (const k in objB) objB[k].setAttribute('aria-pressed', k === S.obj); $('act').textContent = cur().act; }
 const toggle = v => { $('panel').hidden = !v; $('show').hidden = v; };
 function savePNG() { render(); cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `그림-${cur().name}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }); }
 function boot() {
   gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('이 브라우저에서는 WebGL2를 쓸 수 없습니다. Chrome이나 Edge 최신판으로 열어 주세요.');
   quad = gl.createVertexArray(); lineVAO = vao(lineBuf.byteLength, [3, 3, 1], null, gl.DYNAMIC_DRAW);
-  P = { mat: program(sceneVS, matFS), line: program(lineVS, lineFS), bg: program(fsVS, bgFS), blur: program(fsVS, blurFS), post: program(fsVS, postFS) }; for (const k in OBJ) for (const n in OBJ[k].progs || {}) P[n] = program(...OBJ[k].progs[n]);
+  P = { mat: program(sceneVS, matFS), line: program(lineVS, lineFS), bg: program(fsVS, bgFS), blur: program(fsVS, blurFS), post: program(fsVS, postFS), tensor: program(fsVS, tensorFS), kuwa: program(fsVS, kuwaFS) }; for (const k in OBJ) for (const n in OBJ[k].progs || {}) P[n] = program(...OBJ[k].progs[n]);
   for (const k in OBJ) { const b = objB[k] = document.createElement('button'); b.textContent = OBJ[k].name; b.onclick = () => pick(k); $('objs').append(b); }
-  for (const k of ['paint', 'stroke', 'line']) $(k).oninput = e => S[k] = +e.target.value; for (const k of ['light', 'bg']) $(k).oninput = e => S[k] = e.target.value;
+  for (const k of ['paint', 'soft', 'stroke', 'line']) $(k).oninput = e => S[k] = +e.target.value; for (const k of ['light', 'bg']) $(k).oninput = e => S[k] = e.target.value;
   let tm; $('size').oninput = e => { S.size = +e.target.value; clearTimeout(tm); tm = setTimeout(() => rebuild(true), 120); };
   $('act').onclick = react; $('png').onclick = savePNG; $('hide').onclick = () => toggle(false); $('show').onclick = () => toggle(true);
   addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && !e.ctrlKey && !e.metaKey) toggle($('panel').hidden); });
